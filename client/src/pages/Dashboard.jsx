@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   ListPlus,
+  MonitorSmartphone,
   Pause,
   Play,
   Plus,
@@ -26,6 +27,7 @@ import {
   runCheck,
 } from '../api/client';
 import BulkAddModal from '../components/BulkAddModal';
+import OpenTabsModal from '../components/OpenTabsModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
@@ -78,6 +80,7 @@ function Dashboard() {
   const [bulkDelete, setBulkDelete] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [showBulkAdd, setShowBulkAdd] = useState(false);
+  const [showTabs, setShowTabs] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -285,6 +288,9 @@ function Dashboard() {
               onChange={handleImportFile}
             />
           </label>
+          <button type="button" className="btn" onClick={() => setShowTabs(true)}>
+            <MonitorSmartphone size={16} /> Fetch open tabs
+          </button>
           <button type="button" className="btn" onClick={() => setShowBulkAdd(true)}>
             <ListPlus size={16} /> Paste links
           </button>
@@ -434,6 +440,16 @@ function Dashboard() {
             onCancel={() => setShowForm(false)}
           />
         </Modal>
+      )}
+      {showTabs && (
+        <OpenTabsModal
+          onClose={() => setShowTabs(false)}
+          onDone={async (result) => {
+            setShowTabs(false);
+            setImportResult(result);
+            await load();
+          }}
+        />
       )}
       {showBulkAdd && (
         <BulkAddModal

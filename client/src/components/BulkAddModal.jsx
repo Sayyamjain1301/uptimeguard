@@ -58,9 +58,8 @@ function BulkAddModal({ onClose, onDone }) {
             onChange={(event) => setText(event.target.value)}
           />
           <span className="hint">
-            One per line, or separated by spaces or commas. Using Chrome or Edge? The
-            browser extension in the project&apos;s <code>extension/</code> folder can
-            list your open tabs for you.
+            One per line, or separated by spaces or commas. Want your open tabs instead?
+            Close this and use <strong>Fetch open tabs</strong>.
           </span>
         </div>
 

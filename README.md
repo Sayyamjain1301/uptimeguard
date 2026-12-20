@@ -61,7 +61,7 @@ email, and shows everything on a dashboard and on a shareable public status page
 
 **Adding many websites at once**
 - **Paste links:** paste a list (lines, spaces or commas), tick the ones you want, add them in one go. Duplicates and unsafe addresses are skipped and explained.
-- **Browser extension** (`extension/`, Chrome/Edge/Brave): lists the tabs open in your current window with tick boxes, greys out pages you already monitor, and adds the ticked ones. A website cannot read your tabs, so this needs the extension. See [extension/README.md](extension/README.md).
+- **Fetch open tabs** (button on the dashboard): shows the tabs open in your browser window with tick boxes, greys out pages you already monitor and local addresses, and adds the ticked ones. A website cannot read your tabs, so this needs the small browser extension in `extension/` (Chrome, Edge, **Brave**). Without it the button shows how to install it. The extension also has its own popup. See [extension/README.md](extension/README.md).
 
 **Security, reach and polish (batch 5)**
 - **Two-factor login (TOTP)** with any authenticator app. Codes work once only (replay protection); turning it off needs password and code. Implemented from RFC 6238 and checked against its test vectors.
@@ -270,9 +270,11 @@ Open the app, click **Create an account**, then **Add service**.
 |---|---|
 | ![Maintenance](docs/screenshots/maintenance.png) | ![Incident](docs/screenshots/incident-page.png) ![Badge](docs/screenshots/status-badge.png) |
 
-| Browser extension | Paste links |
+| Fetch open tabs | Paste links |
 |---|---|
-| ![Extension](docs/screenshots/extension-popup.png) | ![Paste links](docs/screenshots/paste-links.png) |
+| ![Fetch open tabs](docs/screenshots/fetch-tabs.png) | ![Paste links](docs/screenshots/paste-links.png) |
+| Extension popup | Install help (extension missing) |
+| ![Popup](docs/screenshots/extension-popup.png) | ![Install](docs/screenshots/fetch-tabs-install.png) |
 
 | Login | Mobile |
 |---|---|
@@ -285,7 +287,7 @@ come from real checks.
 ## 9. Testing
 
 - Backend: 412 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
-- Frontend: 153 tests (Vitest, React Testing Library).
+- Frontend: 162 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.
