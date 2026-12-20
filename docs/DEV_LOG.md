@@ -34,6 +34,11 @@ Real bugs and decisions, recorded as they happened.
 - **Cause:** On macOS, port 5000 is used by AirPlay Receiver, and port 8080 was already used by another program on this machine. The published host ports clashed.
 - **Fix:** Host ports are now configurable (`API_PORT`, `WEB_PORT`, with the old values as defaults), and the browser API URL and CORS origin follow them. Verified with `API_PORT=5001 WEB_PORT=8081`: health OK, client and SPA route 200, a real check of example.com is UP, localhost is blocked, CORS header matches, server runs as the non-root `node` user.
 
+### Bug 6: after adding login, creating a service returned 409 "url already exists" but the list was empty
+- **Symptom:** Found while driving the real UI against the Docker stack. Adding `https://example.com` failed with a 409, yet the dashboard showed no services.
+- **Cause:** The Mongo volume was created by the first version of the app, which had a unique index on `url` alone (`url_1`). The new schema uses `{ owner, url }`, but Mongoose never drops old indexes, so an old service without an owner still blocked the URL for everyone.
+- **Fix:** `syncIndexes()` now runs on startup (`config/db.js`) and drops indexes that are not in the schemas. Covered by `tests/db.test.js`, which recreates the old index first.
+
 ## Decisions
 - Plain JavaScript (CommonJS), no TypeScript, to keep the code easy to explain.
 - Layering: route -> controller -> service -> model. Simple CRUD stays in the controller; check and incident logic lives in `services/`.
