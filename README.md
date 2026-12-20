@@ -104,7 +104,7 @@ cd ../client && npm install
 
 ## 7. Run
 
-**Local development** (MongoDB must be running; set `MONGO_URI` in `server/.env`):
+**Local development** (MongoDB must be running; set `MONGO_URI` in `server/.env`; on macOS set `PORT=5001` in `server/.env` and `VITE_API_URL=http://localhost:5001/api` in `client/.env`):
 ```bash
 cd server && npm run dev      # API on http://localhost:5000
 cd client && npm run dev      # app on http://localhost:5173
@@ -113,6 +113,10 @@ cd client && npm run dev      # app on http://localhost:5173
 **Docker** (starts MongoDB, API and client):
 ```bash
 docker compose up --build     # app on http://localhost:8080, API on http://localhost:5000
+```
+If a port is taken, change it (on macOS, port 5000 is used by AirPlay Receiver):
+```bash
+API_PORT=5001 WEB_PORT=8081 docker compose up --build   # app on http://localhost:8081
 ```
 
 **Tests and lint:**
