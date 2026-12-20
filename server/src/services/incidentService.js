@@ -93,4 +93,11 @@ const addNote = async (id, ownerId, text) => {
   return incident;
 };
 
-module.exports = { handleCheckResult, listIncidents, getIncident, addNote };
+const addUpdate = async (id, ownerId, { status, message }) => {
+  const incident = await getIncident(id, ownerId);
+  incident.updates.push({ status, message });
+  await incident.save();
+  return incident;
+};
+
+module.exports = { handleCheckResult, listIncidents, getIncident, addNote, addUpdate };

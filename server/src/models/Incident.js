@@ -5,6 +5,17 @@ const noteSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+// Public updates are shown on the status page (unlike private notes).
+const updateSchema = new mongoose.Schema({
+  status: {
+    type: String,
+    enum: ['investigating', 'identified', 'monitoring', 'resolved'],
+    required: true,
+  },
+  message: { type: String, required: true, trim: true, minlength: 1, maxlength: 500 },
+  createdAt: { type: Date, default: Date.now },
+});
+
 const incidentSchema = new mongoose.Schema(
   {
     service: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },
@@ -14,6 +25,7 @@ const incidentSchema = new mongoose.Schema(
     durationSeconds: { type: Number, default: null },
     reason: { type: String, default: '' },
     notes: [noteSchema],
+    updates: [updateSchema],
   },
   { timestamps: true }
 );

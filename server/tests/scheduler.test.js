@@ -54,7 +54,7 @@ describe('isDue', () => {
 
 describe('runDueChecks', () => {
   it('checks only active services that are due', async () => {
-    axios.get.mockResolvedValue({ status: 200 });
+    axios.request.mockResolvedValue({ status: 200 });
     await createService([
       { name: 'Due', url: 'https://due.com', lastCheckedAt: minutesAgo(10) },
       { name: 'Fresh', url: 'https://fresh.com', lastCheckedAt: minutesAgo(1) },
@@ -67,7 +67,7 @@ describe('runDueChecks', () => {
   });
 
   it('keeps going when one check blows up', async () => {
-    axios.get.mockResolvedValue({ status: 200 });
+    axios.request.mockResolvedValue({ status: 200 });
     await createService([
       { name: 'One', url: 'https://one.com' },
       { name: 'Two', url: 'https://two.com' },
@@ -82,7 +82,7 @@ describe('runDueChecks', () => {
 
   it('skips a run while another run is in progress', async () => {
     let release;
-    axios.get.mockImplementation(
+    axios.request.mockImplementation(
       () => new Promise((resolve) => (release = () => resolve({ status: 200 })))
     );
     await createService({ name: 'Slow', url: 'https://slow.com' });
@@ -98,7 +98,7 @@ describe('runDueChecks', () => {
     // eventually resolving or rejecting. If one never does (e.g. axios given an
     // invalid/NaN timeout so its own timer never fires), isRunning stays true
     // permanently and every future tick is skipped, not just the current one.
-    axios.get.mockImplementation(() => new Promise(() => {}));
+    axios.request.mockImplementation(() => new Promise(() => {}));
     await createService({ name: 'Hung', url: 'https://hung.com' });
     runDueChecks();
     await new Promise((r) => setTimeout(r, 50));

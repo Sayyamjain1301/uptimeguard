@@ -1,10 +1,12 @@
 const User = require('../models/User');
 const Service = require('../models/Service');
 const Incident = require('../models/Incident');
+const MaintenanceWindow = require('../models/MaintenanceWindow');
 const ApiError = require('../utils/ApiError');
 const statsService = require('./statsService');
 
 const DAYS = 90;
+const UPCOMING_MAINTENANCE_DAYS = 14;
 const RECENT_INCIDENT_DAYS = 14;
 
 // Combines service statuses into one headline for the page.
@@ -26,7 +28,9 @@ const getStatusPage = async (slug) => {
   const ids = services.map((s) => s._id);
   const since = new Date(Date.now() - RECENT_INCIDENT_DAYS * 24 * 60 * 60 * 1000);
 
-  const [histories, incidents] = await Promise.all([
+  const until = new Date(Date.now() + UPCOMING_MAINTENANCE_DAYS * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const [histories, incidents, windows] = await Promise.all([
     Promise.all(services.map((s) => statsService.getDailyUptime(s._id, DAYS))),
     Incident.find({
       service: { $in: ids },
@@ -34,7 +38,18 @@ const getStatusPage = async (slug) => {
     })
       .sort({ startedAt: -1 })
       .populate('service', 'name'),
+    MaintenanceWindow.find({
+      owner: user._id,
+      endsAt: { $gte: now },
+      startsAt: { $lte: until },
+    }).sort({
+      startsAt: 1,
+    }),
   ]);
+  const isActive = (window) => window.startsAt <= now && window.endsAt >= now;
+  const covers = (window, service) =>
+    window.services.length === 0 ||
+    window.services.some((id) => String(id) === String(service._id));
 
   return {
     name: user.name,
@@ -47,6 +62,7 @@ const getStatusPage = async (slug) => {
       return {
         name: service.name,
         currentStatus: service.currentStatus,
+        underMaintenance: windows.some((w) => isActive(w) && covers(w, service)),
         uptimePercent: total ? Math.round((up / total) * 10000) / 100 : null,
         days,
       };
@@ -58,7 +74,22 @@ const getStatusPage = async (slug) => {
       startedAt: incident.startedAt,
       resolvedAt: incident.resolvedAt,
       durationSeconds: incident.durationSeconds,
+      updates: [...incident.updates]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((u) => ({ status: u.status, message: u.message, createdAt: u.createdAt })),
     })),
+    // Only windows that touch at least one public service are shown.
+    maintenance: windows
+      .map((window) => ({
+        title: window.title,
+        startsAt: window.startsAt,
+        endsAt: window.endsAt,
+        active: isActive(window),
+        services: services
+          .filter((service) => covers(window, service))
+          .map((service) => service.name),
+      }))
+      .filter((window) => window.services.length > 0),
   };
 };
 

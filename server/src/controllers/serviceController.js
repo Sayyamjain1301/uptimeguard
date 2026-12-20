@@ -3,11 +3,21 @@ const Check = require('../models/Check');
 const Incident = require('../models/Incident');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
+const crypto = require('crypto');
+const { validateTarget } = require('../utils/targets');
+const maintenanceService = require('../services/maintenanceService');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 
 const ALLOWED_FIELDS = [
   'name',
   'url',
+  'method',
+  'requestHeaders',
+  'requestBody',
+  'keyword',
+  'keywordMode',
+  'slowThresholdMs',
+  'tags',
   'intervalMinutes',
   'expectedStatus',
   'timeoutSeconds',
@@ -24,6 +34,20 @@ const pickAllowed = (body) =>
     ALLOWED_FIELDS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])
   );
 
+const fieldError = (field, message) =>
+  new ApiError(400, 'Validation failed', [{ field, message }]);
+
+// Rules that depend on several fields at once.
+const assertConsistent = (type, data) => {
+  const targetError = validateTarget(type, data.url);
+  if (targetError) throw fieldError('url', targetError);
+  if (data.keywordMode && !data.keyword)
+    throw fieldError('keyword', 'Enter the keyword to look for');
+  if (data.keywordMode && data.method === 'HEAD') {
+    throw fieldError('keywordMode', 'Keyword checks need the GET or POST method');
+  }
+};
+
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Only finds services owned by this user. Other users' ids look like "not found".
@@ -33,31 +57,61 @@ const findServiceOrFail = async (id, ownerId) => {
   return service;
 };
 
+// Adds `underMaintenance` to each service so the UI can show a badge.
+const markMaintenance = async (services, ownerId) => {
+  const windows = await maintenanceService.activeWindows(ownerId);
+  return services.map((service) => ({
+    ...service.toJSON(),
+    underMaintenance: windows.some((window) =>
+      maintenanceService.appliesTo(window, service._id)
+    ),
+  }));
+};
+
 const listServices = asyncHandler(async (req, res) => {
   const filter = { owner: req.userId };
   if (req.query.status) filter.currentStatus = req.query.status;
   if (req.query.search) filter.name = new RegExp(escapeRegex(req.query.search), 'i');
+  if (req.query.tag) filter.tags = req.query.tag.toLowerCase();
   const paging = parsePagination(req.query);
   const [services, total] = await Promise.all([
     Service.find(filter).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
     Service.countDocuments(filter),
   ]);
-  res.json({ success: true, data: services, meta: buildMeta(paging, total) });
+  const data = await markMaintenance(services, req.userId);
+  res.json({ success: true, data, meta: buildMeta(paging, total) });
 });
 
 const createService = asyncHandler(async (req, res) => {
-  const service = await Service.create({ ...pickAllowed(req.body), owner: req.userId });
+  const type = req.body.type || 'http';
+  const data = pickAllowed(req.body);
+  assertConsistent(type, data);
+  if (type === 'heartbeat') {
+    // The URL of a heartbeat service is made up by us; the real address is /api/heartbeat/<token>.
+    data.heartbeatToken = crypto.randomBytes(16).toString('hex');
+    data.url = `heartbeat://${data.heartbeatToken}`;
+  }
+  const service = await Service.create({ ...data, type, owner: req.userId });
   res.status(201).json({ success: true, data: service });
+});
+
+const listTags = asyncHandler(async (req, res) => {
+  const tags = await Service.find({ owner: req.userId }).distinct('tags');
+  res.json({ success: true, data: tags.sort() });
 });
 
 const getService = asyncHandler(async (req, res) => {
   const service = await findServiceOrFail(req.params.id, req.userId);
-  res.json({ success: true, data: service });
+  const [data] = await markMaintenance([service], req.userId);
+  res.json({ success: true, data });
 });
 
 const updateService = asyncHandler(async (req, res) => {
   const service = await findServiceOrFail(req.params.id, req.userId);
-  service.set(pickAllowed(req.body));
+  const data = pickAllowed(req.body);
+  if (service.type === 'heartbeat') delete data.url; // its address cannot change
+  assertConsistent(service.type, { ...service.toObject(), ...data });
+  service.set(data);
   await service.save();
   res.json({ success: true, data: service });
 });
@@ -75,6 +129,7 @@ const deleteService = asyncHandler(async (req, res) => {
 module.exports = {
   listServices,
   createService,
+  listTags,
   getService,
   updateService,
   deleteService,

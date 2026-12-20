@@ -30,7 +30,7 @@ const runCheck = () => http.post(`/api/services/${service._id}/check`);
 
 describe('POST /api/services/:id/check', () => {
   it('records an UP check when the status matches', async () => {
-    axios.get.mockResolvedValue({ status: 200 });
+    axios.request.mockResolvedValue({ status: 200 });
     const res = await runCheck();
     expect(res.status).toBe(201);
     expect(res.body.data.check).toMatchObject({
@@ -45,7 +45,7 @@ describe('POST /api/services/:id/check', () => {
   });
 
   it('records DOWN when the status code is not the expected one', async () => {
-    axios.get.mockResolvedValue({ status: 500 });
+    axios.request.mockResolvedValue({ status: 500 });
     const res = await runCheck();
     expect(res.body.data.check).toMatchObject({ status: 'DOWN', statusCode: 500 });
     expect(res.body.data.check.error).toMatch(/expected status 200 but got 500/i);
@@ -54,13 +54,13 @@ describe('POST /api/services/:id/check', () => {
 
   it('respects a custom expectedStatus', async () => {
     await Service.updateOne({ _id: service._id }, { expectedStatus: 204 });
-    axios.get.mockResolvedValue({ status: 204 });
+    axios.request.mockResolvedValue({ status: 204 });
     const res = await runCheck();
     expect(res.body.data.check.status).toBe('UP');
   });
 
   it('records DOWN on timeout without crashing', async () => {
-    axios.get.mockRejectedValue(
+    axios.request.mockRejectedValue(
       Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })
     );
     const res = await runCheck();
@@ -70,7 +70,7 @@ describe('POST /api/services/:id/check', () => {
   });
 
   it('records DOWN on a network error', async () => {
-    axios.get.mockRejectedValue(
+    axios.request.mockRejectedValue(
       Object.assign(new Error('getaddrinfo ENOTFOUND example.com'), { code: 'ENOTFOUND' })
     );
     const res = await runCheck();
@@ -78,12 +78,15 @@ describe('POST /api/services/:id/check', () => {
     expect(res.body.data.check.error).toMatch(/ENOTFOUND/);
   });
 
-  it('passes the timeout in milliseconds to axios', async () => {
-    axios.get.mockResolvedValue({ status: 200 });
+  it('passes the url, method and timeout in milliseconds to axios', async () => {
+    axios.request.mockResolvedValue({ status: 200 });
     await runCheck();
-    expect(axios.get).toHaveBeenCalledWith(
-      'https://example.com',
-      expect.objectContaining({ timeout: 10000 })
+    expect(axios.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://example.com',
+        method: 'GET',
+        timeout: 10000,
+      })
     );
   });
 

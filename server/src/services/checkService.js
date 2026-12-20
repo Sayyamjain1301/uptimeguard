@@ -3,32 +3,64 @@ const Check = require('../models/Check');
 const Service = require('../models/Service');
 const incidentService = require('./incidentService');
 const notificationService = require('./notificationService');
+const maintenanceService = require('./maintenanceService');
+const heartbeatService = require('./heartbeatService');
 const sslService = require('./sslService');
+const tcpService = require('./tcpService');
+const { parseTcpTarget } = require('../utils/targets');
 const logger = require('../utils/logger');
 
 const MAX_ERROR_LENGTH = 300;
 const SSL_RECHECK_MS = 6 * 60 * 60 * 1000;
 
-// Sends one HTTP GET and describes the outcome. Never throws: failures become DOWN.
+const buildRequestHeaders = (service) => ({
+  'User-Agent': 'UptimeGuard/1.0',
+  ...Object.fromEntries((service.requestHeaders || []).map((h) => [h.name, h.value])),
+});
+
+// Returns an error message when the response body breaks the keyword rule, otherwise null.
+const keywordProblem = (service, body) => {
+  if (!service.keyword || !service.keywordMode) return null;
+  const found = String(body ?? '').includes(service.keyword);
+  if (service.keywordMode === 'contains' && !found) {
+    return `Keyword "${service.keyword}" not found in the response`;
+  }
+  if (service.keywordMode === 'absent' && found) {
+    return `Forbidden keyword "${service.keyword}" found in the response`;
+  }
+  return null;
+};
+
+// Sends one HTTP request and describes the outcome. Never throws: failures become DOWN.
 const requestService = async (service) => {
   const startedAt = Date.now();
   try {
-    const response = await axios.get(service.url, {
+    const response = await axios.request({
+      url: service.url,
+      method: service.method || 'GET',
+      headers: buildRequestHeaders(service),
+      data:
+        service.method === 'POST' && service.requestBody
+          ? service.requestBody
+          : undefined,
       timeout: service.timeoutSeconds * 1000,
       validateStatus: () => true, // we judge the status code ourselves
       maxRedirects: 5,
       maxContentLength: 1024 * 1024,
-      headers: { 'User-Agent': 'UptimeGuard/1.0' },
+      responseType: 'text',
+      transformResponse: [(data) => data],
     });
-    const isUp = response.status === service.expectedStatus;
-    return {
-      status: isUp ? 'UP' : 'DOWN',
-      statusCode: response.status,
-      responseTimeMs: Date.now() - startedAt,
-      error: isUp
-        ? null
-        : `Expected status ${service.expectedStatus} but got ${response.status}`,
-    };
+    const responseTimeMs = Date.now() - startedAt;
+    const base = { statusCode: response.status, responseTimeMs };
+    if (response.status !== service.expectedStatus) {
+      return {
+        ...base,
+        status: 'DOWN',
+        error: `Expected status ${service.expectedStatus} but got ${response.status}`,
+      };
+    }
+    const problem = keywordProblem(service, response.data);
+    return { ...base, status: problem ? 'DOWN' : 'UP', error: problem };
   } catch (err) {
     const detail = err.code ? `${err.code}: ${err.message}` : err.message;
     return {
@@ -38,6 +70,16 @@ const requestService = async (service) => {
       error: detail.slice(0, MAX_ERROR_LENGTH),
     };
   }
+};
+
+const runCheck = (service) => {
+  if (service.type === 'tcp') {
+    const { host, port } = parseTcpTarget(service.url);
+    return tcpService.checkPort(host, port, service.timeoutSeconds * 1000);
+  }
+  if (service.type === 'heartbeat')
+    return Promise.resolve(heartbeatService.evaluate(service));
+  return requestService(service);
 };
 
 // A single failure only marks the service DOWN once failureThreshold failures happen in a row.
@@ -60,13 +102,18 @@ const readCertificate = async (service) => {
   };
 };
 
-// Runs a check, saves it, updates the service and opens/closes incidents.
-const performCheck = async (service) => {
+// Saves a check result, updates the service and opens/closes incidents and alerts.
+const recordResult = async (service, result) => {
   const previousStatus = service.currentStatus;
-  const result = await requestService(service);
+  const slow = Boolean(
+    result.status === 'UP' &&
+    service.slowThresholdMs &&
+    result.responseTimeMs > service.slowThresholdMs
+  );
   const check = await Check.create({
     service: service._id,
     ...result,
+    slow,
     checkedAt: new Date(),
   });
   const { status, failures } = decideStatus(service, result);
@@ -78,6 +125,7 @@ const performCheck = async (service) => {
       consecutiveFailures: failures,
       lastCheckedAt: check.checkedAt,
       lastResponseTimeMs: check.responseTimeMs,
+      lastCheckSlow: slow,
       ...(await readCertificate(service)),
     },
     { new: true }
@@ -98,7 +146,26 @@ const performCheck = async (service) => {
   return { check, service: updated };
 };
 
+// Runs a check. While a maintenance window covers the service nothing is recorded.
+const performCheck = async (service) => {
+  if (await maintenanceService.isUnderMaintenance(service)) {
+    return { skipped: true, reason: 'maintenance', service };
+  }
+  return recordResult(service, await runCheck(service));
+};
+
+// A heartbeat ping proves the job ran, so it counts as an UP check right away.
+const recordHeartbeat = async (service) => {
+  const fresh = await Service.findByIdAndUpdate(
+    service._id,
+    { lastHeartbeatAt: new Date() },
+    { new: true }
+  );
+  if (await maintenanceService.isUnderMaintenance(fresh)) return { skipped: true };
+  return recordResult(fresh, heartbeatService.evaluate(fresh));
+};
+
 const listChecks = (serviceId, limit) =>
   Check.find({ service: serviceId }).sort({ checkedAt: -1 }).limit(limit);
 
-module.exports = { performCheck, listChecks };
+module.exports = { performCheck, recordHeartbeat, listChecks };

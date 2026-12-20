@@ -20,4 +20,9 @@ const addNote = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: incident });
 });
 
-module.exports = { listIncidents, getIncident, addNote };
+const addUpdate = asyncHandler(async (req, res) => {
+  const incident = await incidentService.addUpdate(req.params.id, req.userId, req.body);
+  res.status(201).json({ success: true, data: incident });
+});
+
+module.exports = { listIncidents, getIncident, addNote, addUpdate };

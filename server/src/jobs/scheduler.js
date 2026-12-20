@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const Service = require('../models/Service');
 const checkService = require('../services/checkService');
+const heartbeatService = require('../services/heartbeatService');
 const logger = require('../utils/logger');
 
 const MAX_CONCURRENT_CHECKS = 10;
@@ -11,6 +12,11 @@ const SLACK_MS = 10 * 1000;
 let isRunning = false;
 
 const isDue = (service, now) => {
+  if (service.type === 'heartbeat') {
+    // Only look when a ping is overdue, and at most once a minute while it stays missing.
+    if (!heartbeatService.isOverdue(service, now)) return false;
+    return !service.lastCheckedAt || now - service.lastCheckedAt.getTime() >= 55 * 1000;
+  }
   if (!service.lastCheckedAt) return true;
   const elapsed = now - service.lastCheckedAt.getTime();
   return elapsed >= service.intervalMinutes * 60 * 1000 - SLACK_MS;

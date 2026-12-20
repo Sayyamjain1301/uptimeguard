@@ -13,6 +13,7 @@ const checkSchema = new mongoose.Schema({
   statusCode: { type: Number, default: null },
   responseTimeMs: { type: Number, default: null },
   error: { type: String, default: null },
+  slow: { type: Boolean, default: false },
   checkedAt: { type: Date, default: Date.now },
 });
 

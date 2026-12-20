@@ -20,4 +20,17 @@ const noteBody = [
     .withMessage('Note must be 1-500 characters'),
 ];
 
-module.exports = { listIncidentsQuery, noteBody };
+const updateBody = [
+  body('status')
+    .isIn(['investigating', 'identified', 'monitoring', 'resolved'])
+    .withMessage('Status must be investigating, identified, monitoring or resolved'),
+  body('message')
+    .isString()
+    .withMessage('Message is required')
+    .bail()
+    .trim()
+    .isLength({ min: 1, max: 500 })
+    .withMessage('Message must be 1-500 characters'),
+];
+
+module.exports = { listIncidentsQuery, noteBody, updateBody };

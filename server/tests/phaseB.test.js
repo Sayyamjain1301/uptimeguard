@@ -33,7 +33,7 @@ afterEach(async () => {
 afterAll(stopTestDb);
 
 const checkWith = async (service, status) => {
-  axios.get.mockResolvedValue({ status });
+  axios.request.mockResolvedValue({ status });
   return checkService.performCheck(await Service.findById(service._id));
 };
 

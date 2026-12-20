@@ -1,21 +1,13 @@
 const { body, query } = require('express-validator');
 const Service = require('../../models/Service');
-const { pagination } = require('./paginationValidators');
 const { isHttpUrl, isPrivateUrl, allowPrivateUrls } = require('../../utils/urlSafety');
+const { pagination } = require('./paginationValidators');
 
-const urlRules = (chain) =>
-  chain
-    .isString()
-    .withMessage('URL must be a string')
-    .bail()
-    .trim()
-    .custom((value) => isHttpUrl(value))
-    .withMessage('URL must be a valid http or https URL')
-    .bail()
-    .custom((value) => allowPrivateUrls() || !isPrivateUrl(value))
-    .withMessage('Private, localhost and link-local addresses are not allowed');
+const FORBIDDEN_HEADERS = ['host', 'content-length', 'transfer-encoding', 'connection'];
+const TAG_PATTERN = /^[a-z0-9][a-z0-9 _-]{1,19}$/i;
 
-// `required` is true for create (POST) and false for update (PUT, partial).
+// The target (URL / tcp://host:port) is checked in the controller because the rule depends on
+// the monitor type. Here we only check the basic shape.
 const serviceBody = (required) => {
   const field = (name) => {
     const chain = body(name);
@@ -31,7 +23,17 @@ const serviceBody = (required) => {
       .trim()
       .isLength({ min: 2, max: 60 })
       .withMessage('Name must be 2-60 characters'),
-    urlRules(field('url')),
+    body('url')
+      .optional({ values: 'null' })
+      .isString()
+      .withMessage('URL must be a string')
+      .bail()
+      .isLength({ max: 2048 })
+      .withMessage('URL is too long'),
+    body('type')
+      .optional()
+      .isIn(['http', 'tcp', 'heartbeat'])
+      .withMessage('Type must be http, tcp or heartbeat'),
     body('intervalMinutes')
       .optional()
       .isIn(Service.INTERVALS)
@@ -64,6 +66,55 @@ const serviceBody = (required) => {
       .withMessage('Failure threshold must be between 1 and 5')
       .bail()
       .toInt(),
+    body('method')
+      .optional()
+      .isIn(['GET', 'HEAD', 'POST'])
+      .withMessage('Method must be GET, HEAD or POST'),
+    body('requestHeaders')
+      .optional()
+      .isArray({ max: 5 })
+      .withMessage('Use at most 5 request headers'),
+    body('requestHeaders.*.name')
+      .matches(/^[A-Za-z0-9-]{1,60}$/)
+      .withMessage('Header names may only contain letters, digits and dashes')
+      .bail()
+      .custom((value) => !FORBIDDEN_HEADERS.includes(value.toLowerCase()))
+      .withMessage('This header cannot be set'),
+    body('requestHeaders.*.value')
+      .isString()
+      .withMessage('Header value must be text')
+      .bail()
+      .matches(/^[^\r\n]{0,300}$/)
+      .withMessage('Header value must be one line of at most 300 characters'),
+    body('requestBody')
+      .optional()
+      .isString()
+      .isLength({ max: 1000 })
+      .withMessage('Request body must be at most 1000 characters'),
+    body('keyword')
+      .optional()
+      .isString()
+      .isLength({ max: 100 })
+      .withMessage('Keyword must be at most 100 characters'),
+    body('keywordMode')
+      .optional()
+      .isIn(['', 'contains', 'absent'])
+      .withMessage('Keyword mode must be contains or absent'),
+    body('slowThresholdMs')
+      .optional({ values: 'null' })
+      .isInt({ min: 50, max: 60000 })
+      .withMessage('Slow threshold must be between 50 and 60000 ms')
+      .bail()
+      .toInt(),
+    body('tags').optional().isArray({ max: 5 }).withMessage('Use at most 5 tags'),
+    body('tags.*')
+      .isString()
+      .trim()
+      .matches(TAG_PATTERN)
+      .withMessage(
+        'Tags are 2-20 characters: letters, digits, spaces, dashes or underscores'
+      )
+      .customSanitizer((value) => value.toLowerCase()),
     body('alertEmail')
       .optional({ values: 'falsy' })
       .isEmail()
@@ -89,6 +140,7 @@ const listQuery = [
     .isString()
     .isLength({ max: 100 })
     .withMessage('Search is too long'),
+  query('tag').optional().isString().isLength({ max: 20 }).withMessage('Tag is too long'),
 ];
 
 module.exports = {

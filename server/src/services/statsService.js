@@ -72,6 +72,92 @@ const getDailyUptime = async (serviceId, days) => {
   });
 };
 
+// Per-service report for a period: uptime, incidents, downtime and MTTR (mean time to recover).
+const getReport = async (ownerId, days) => {
+  const services = await Service.find({ owner: ownerId }).sort({ name: 1 });
+  const ids = services.map((service) => service._id);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const now = new Date();
+
+  const [checkRows, incidentRows] = await Promise.all([
+    Check.aggregate([
+      { $match: { service: { $in: ids }, checkedAt: { $gte: since } } },
+      {
+        $group: {
+          _id: '$service',
+          total: { $sum: 1 },
+          up: { $sum: { $cond: [{ $eq: ['$status', 'UP'] }, 1, 0] } },
+          avgResponse: { $avg: '$responseTimeMs' },
+        },
+      },
+    ]),
+    Incident.aggregate([
+      { $match: { service: { $in: ids }, startedAt: { $gte: since } } },
+      {
+        $project: {
+          service: 1,
+          resolved: { $eq: ['$status', 'RESOLVED'] },
+          // An open incident has been down until now.
+          seconds: {
+            $ifNull: [
+              '$durationSeconds',
+              { $divide: [{ $subtract: [now, '$startedAt'] }, 1000] },
+            ],
+          },
+          durationSeconds: 1,
+        },
+      },
+      {
+        $group: {
+          _id: '$service',
+          incidents: { $sum: 1 },
+          downtimeSeconds: { $sum: '$seconds' },
+          longestSeconds: { $max: '$seconds' },
+          resolvedCount: { $sum: { $cond: ['$resolved', 1, 0] } },
+          resolvedSeconds: { $sum: { $cond: ['$resolved', '$durationSeconds', 0] } },
+        },
+      },
+    ]),
+  ]);
+  const checks = new Map(checkRows.map((row) => [String(row._id), row]));
+  const incidents = new Map(incidentRows.map((row) => [String(row._id), row]));
+
+  const rows = services.map((service) => {
+    const c = checks.get(String(service._id));
+    const i = incidents.get(String(service._id));
+    return {
+      serviceId: service._id,
+      name: service.name,
+      type: service.type,
+      checks: c ? c.total : 0,
+      uptimePercent: c ? round2((c.up / c.total) * 100) : null,
+      avgResponseTimeMs: c && c.avgResponse !== null ? Math.round(c.avgResponse) : null,
+      incidents: i ? i.incidents : 0,
+      downtimeSeconds: i ? Math.round(i.downtimeSeconds) : 0,
+      longestOutageSeconds: i ? Math.round(i.longestSeconds) : 0,
+      mttrSeconds:
+        i && i.resolvedCount ? Math.round(i.resolvedSeconds / i.resolvedCount) : null,
+    };
+  });
+
+  const totalChecks = rows.reduce((sum, row) => sum + row.checks, 0);
+  const upChecks = checkRows.reduce((sum, row) => sum + row.up, 0);
+  const resolvedCount = incidentRows.reduce((sum, row) => sum + row.resolvedCount, 0);
+  const resolvedSeconds = incidentRows.reduce((sum, row) => sum + row.resolvedSeconds, 0);
+  return {
+    days,
+    totals: {
+      services: rows.length,
+      checks: totalChecks,
+      uptimePercent: totalChecks ? round2((upChecks / totalChecks) * 100) : null,
+      incidents: rows.reduce((sum, row) => sum + row.incidents, 0),
+      downtimeSeconds: rows.reduce((sum, row) => sum + row.downtimeSeconds, 0),
+      mttrSeconds: resolvedCount ? Math.round(resolvedSeconds / resolvedCount) : null,
+    },
+    services: rows,
+  };
+};
+
 const getSummary = async (ownerId) => {
   const ids = await Service.find({ owner: ownerId }).distinct('_id');
   const [total, up, down, unknown, openIncidents] = await Promise.all([
@@ -84,4 +170,4 @@ const getSummary = async (ownerId) => {
   return { totalServices: total, up, down, unknown, openIncidents };
 };
 
-module.exports = { getUptime, getDailyUptime, getSummary };
+module.exports = { getUptime, getDailyUptime, getReport, getSummary };

@@ -27,7 +27,7 @@ afterAll(stopTestDb);
 
 // Runs one check with the given fake HTTP status, reloading the service first.
 const checkWithStatus = async (status) => {
-  axios.get.mockResolvedValue({ status });
+  axios.request.mockResolvedValue({ status });
   const fresh = await Service.findById(service._id);
   return checkService.performCheck(fresh);
 };
