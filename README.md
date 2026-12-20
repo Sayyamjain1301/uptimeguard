@@ -31,20 +31,27 @@ email, and shows everything on a dashboard and on a shareable public status page
 - Notes on every incident (private: cause and fix).
 - **Public incident updates** (investigating, identified, monitoring, resolved) shown on the status page.
 - **Maintenance windows:** planned work pauses checks, incidents and alerts for the chosen services, and the status page shows a notice.
-- **Alerts** on open and resolve: webhook (works with Slack and Discord-style webhooks) and email (SMTP).
+- **Alerts** on open and resolve: webhook and email (SMTP). Webhook formats for **Slack, Discord, Microsoft Teams** or generic JSON, optionally **signed with HMAC-SHA256** so receivers can verify them.
+- **Send test alert** button shows exactly what worked and what did not.
+- **Acknowledge** incidents ("I am looking at it"). Reports show **MTTA** (mean time to acknowledge) next to MTTR.
+- **Escalation:** if nobody acknowledges in N minutes, a second contact is alerted. **Reminders** repeat while an incident stays open.
 
 **Dashboard and status page**
 - Summary cards, 30-day uptime bars per service, search, status filter, pagination, auto refresh.
 - Service detail: 90-day uptime bar, response time chart, incidents, check history, edit and delete.
+- **Email subscribers** (double opt-in, unsubscribe link in every email) get notified about public incidents and updates.
 - **Public status page** at `/status/<your-id>`: overall status, 90-day uptime per service and recent
   incidents, with no login. It never shows URLs, notes or emails. You choose which services appear.
 
 **Reports and automation**
+- **SLA targets** per service with **error budget** left (met / breached) in reports.
 - **Reports** page: uptime, incident count, downtime, longest outage and **MTTR** per service for 7, 30 or 90 days, with **CSV export** (protected against spreadsheet formula injection).
 - **API keys** for scripts and CI (`X-API-Key` header). Only a hash is stored and the key is shown once.
 
 **Accounts and security**
 - Register and login with JWT. Every user only sees their own services, incidents and data.
+- **Account page:** change password (signs out other devices), edit the public page title and description, delete the account and all its data.
+- **Activity log** of sign-ins and changes (90 days).
 - Passwords hashed with bcrypt, rate limiting on login and the API, helmet headers, CORS allow-list,
   10 kb body limit, SSRF protection (private and localhost URLs are blocked for services and webhooks).
 
@@ -208,9 +215,13 @@ Open the app, click **Create an account**, then **Add service**.
 |---|---|
 | ![Maintenance](docs/screenshots/maintenance.png) | ![Reports](docs/screenshots/reports.png) |
 
-| API keys | |
+| API keys | Account and public page settings |
 |---|---|
-| ![API keys](docs/screenshots/api-keys.png) | |
+| ![API keys](docs/screenshots/api-keys.png) | ![Account](docs/screenshots/account.png) |
+
+| Activity log | Email confirmation page |
+|---|---|
+| ![Activity](docs/screenshots/activity.png) | ![Subscribed](docs/screenshots/subscribe-confirmed.png) |
 
 | Login | Mobile |
 |---|---|
@@ -222,8 +233,8 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 228 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
-- Frontend: 74 tests (Vitest, React Testing Library).
+- Backend: 272 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Frontend: 94 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.
@@ -232,7 +243,7 @@ Backend tests cover: validation of every field, auth (register, login, expired, 
 data isolation between users, the checker (UP, wrong status, timeout, network error), failure threshold,
 incident lifecycle and duplicate protection, alerts (webhook, email, failures, private addresses), SSL expiry,
 daily uptime, public page privacy, pagination, scheduler behaviour, error middleware,
-index migration, the API docs, keyword/TCP/heartbeat monitors, custom requests, tags, maintenance windows, public updates, reports and CSV safety, and API keys.
+index migration, the API docs, acknowledge, escalation and reminder jobs, webhook formats and signing, test alerts, SLA budget, subscriber double opt-in, password change and account deletion, audit log, keyword/TCP/heartbeat monitors, custom requests, tags, maintenance windows, public updates, reports and CSV safety, and API keys.
 
 Bugs found and fixed during development are in [docs/DEV_LOG.md](docs/DEV_LOG.md).
 
@@ -254,9 +265,9 @@ Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 
 ## 12. Known limitations and future work
 
-- No password reset, email verification or "log out everywhere" (tokens last 7 days).
+- No password reset by email or email verification. Changing the password does sign out other devices; tokens otherwise last 7 days.
 - SSRF protection checks the hostname only, not the resolved IP, so DNS rebinding is not covered. Redirects are followed (max 5) without re-checking the target.
-- Alerts are sent on incident open and resolve only (no reminders, escalation, quiet hours or Slack-native formatting beyond `text`).
+- No quiet hours, on-call schedules or SMS/phone alerts. Escalation is one step (one extra contact).
 - Checks run from one location (no multi-region confirmation). No ICMP ping monitor (needs raw sockets).
 - Request headers are stored as plain text in the database (they can contain tokens). Use a dedicated read-only token.
 - The scheduler runs inside the API process, so running several API instances would check each service several times. A hung check also keeps the scheduler's `isRunning` lock (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.

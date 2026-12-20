@@ -11,6 +11,10 @@ const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
+// Behind a reverse proxy (nginx, a load balancer) set TRUST_PROXY to the number of proxies so
+// req.ip and the rate limiter see the real client address instead of the proxy.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 app.use(express.json({ limit: '10kb' }));

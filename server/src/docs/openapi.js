@@ -39,6 +39,9 @@ const openapi = {
     { name: 'Reports' },
     { name: 'API keys' },
     { name: 'Heartbeat' },
+    { name: 'Account' },
+    { name: 'Subscribers' },
+    { name: 'Audit' },
   ],
   components: {
     securitySchemes: {
@@ -116,6 +119,22 @@ const openapi = {
             nullable: true,
           },
           tags: { type: 'array', maxItems: 5, items: { type: 'string' } },
+          alertWebhookType: {
+            type: 'string',
+            enum: ['generic', 'slack', 'discord', 'teams'],
+            default: 'generic',
+          },
+          webhookSecret: {
+            type: 'string',
+            writeOnly: true,
+            description:
+              'Signs webhook bodies with HMAC-SHA256 (X-UptimeGuard-Signature). Never returned.',
+          },
+          escalationMinutes: { type: 'integer', minimum: 0, maximum: 240, default: 0 },
+          escalationWebhookUrl: { type: 'string' },
+          escalationEmail: { type: 'string' },
+          reminderMinutes: { type: 'integer', description: '0 (off) or 5 to 1440' },
+          slaTargetPercent: { type: 'number', minimum: 90, maximum: 100, nullable: true },
         },
       },
       Service: {
@@ -335,6 +354,153 @@ const openapi = {
           400: errors[400],
           404: errors[404],
         },
+      },
+    },
+    '/api/services/{id}/test-alert': {
+      post: {
+        tags: ['Services'],
+        summary:
+          'Send a test alert through the webhook and email and report what happened',
+        security: secured,
+        parameters: [idParam],
+        responses: {
+          200: ok('One result per channel: { channel, ok, skipped?, message }'),
+          404: errors[404],
+        },
+      },
+    },
+    '/api/incidents/{id}/acknowledge': {
+      post: {
+        tags: ['Incidents'],
+        summary: 'Acknowledge an open incident (stops escalation and reminders)',
+        security: secured,
+        parameters: [idParam],
+        responses: {
+          200: ok('The incident'),
+          404: errors[404],
+          409: ok('Already acknowledged or resolved'),
+        },
+      },
+    },
+    '/api/auth/password': {
+      put: {
+        tags: ['Account'],
+        summary: 'Change password. Signs out every older token. Login token only.',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['currentPassword', 'newPassword'],
+            properties: {
+              currentPassword: { type: 'string' },
+              newPassword: { type: 'string', minLength: 8 },
+            },
+          }),
+        },
+        responses: { 200: ok('{ user, token } with a fresh token'), 400: errors[400] },
+      },
+    },
+    '/api/auth/me': {
+      put: {
+        tags: ['Account'],
+        summary: 'Update your name and the title/description of your public status page',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              statusTitle: { type: 'string', maxLength: 80 },
+              statusDescription: { type: 'string', maxLength: 300 },
+            },
+          }),
+        },
+        responses: { 200: ok('The updated user'), 400: errors[400] },
+      },
+      delete: {
+        tags: ['Account'],
+        summary: 'Delete your account and all its data. Needs your password.',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['password'],
+            properties: { password: { type: 'string' } },
+          }),
+        },
+        responses: { 200: ok('Deleted'), 400: errors[400] },
+      },
+    },
+    '/api/audit': {
+      get: {
+        tags: ['Audit'],
+        summary: 'Your activity log (kept 90 days)',
+        security: secured,
+        parameters: paging,
+        responses: { 200: ok('Entries, newest first, with paging meta') },
+      },
+    },
+    '/api/subscribers': {
+      get: {
+        tags: ['Subscribers'],
+        summary: 'People subscribed to your status page',
+        security: secured,
+        responses: { 200: ok('List of { id, email, status, createdAt }') },
+      },
+    },
+    '/api/subscribers/{id}': {
+      delete: {
+        tags: ['Subscribers'],
+        summary: 'Remove a subscriber',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('Removed'), 404: errors[404] },
+      },
+    },
+    '/api/public/status/{slug}/subscribe': {
+      post: {
+        tags: ['Public'],
+        summary:
+          'Subscribe an email to status updates (double opt-in). 503 when the server has no SMTP.',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['email'],
+            properties: { email: { type: 'string' } },
+          }),
+        },
+        responses: {
+          200: ok('Confirmation email sent'),
+          400: errors[400],
+          503: ok('Email is not enabled'),
+        },
+      },
+    },
+    '/api/public/subscribe/confirm/{token}': {
+      post: {
+        tags: ['Public'],
+        summary: 'Confirm a subscription (the link in the email)',
+        parameters: [
+          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('Confirmed'), 404: errors[404] },
+      },
+    },
+    '/api/public/unsubscribe/{token}': {
+      post: {
+        tags: ['Public'],
+        summary: 'Unsubscribe (the link in every email)',
+        parameters: [
+          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('Unsubscribed'), 404: errors[404] },
       },
     },
     '/api/services/tags': {

@@ -27,7 +27,10 @@ Account-level endpoints (`/api/api-keys`) accept the login token only.
 |---|---|---|
 | POST | `/api/auth/register` | `{ name, email, password }` (password 8-72 chars). Returns `{ user, token }` |
 | POST | `/api/auth/login` | `{ email, password }`. Returns `{ user, token }` |
-| GET | `/api/auth/me` | The logged-in user: `{ id, name, email, statusSlug }` |
+| GET | `/api/auth/me` | The logged-in user: `{ id, name, email, statusSlug, statusTitle, statusDescription }` |
+| PUT | `/api/auth/me` | Update `name`, `statusTitle` (max 80), `statusDescription` (max 300). Login token only |
+| PUT | `/api/auth/password` | `{ currentPassword, newPassword }`. Returns `{ user, token }`; every older token stops working. Login token only |
+| DELETE | `/api/auth/me` | `{ password }`. Deletes the account, services, checks, incidents, keys, subscribers and audit log. Login token only |
 
 ```
 POST /api/auth/login
@@ -87,6 +90,15 @@ Validation error `400`:
 | `keyword` + `keywordMode` | http | `contains`: body must include the keyword. `absent`: body must not include it. Needs GET or POST |
 | `slowThresholdMs` | http | A healthy response slower than this is flagged `slow` on the check (no incident) |
 | `tags` | all | Up to 5 tags, 2-20 characters, stored lower case |
+| `alertWebhookType` | all | `generic` (default), `slack`, `discord` or `teams`: shapes the webhook body for that tool |
+| `webhookSecret` | all | Write-only. When set, every webhook carries `X-UptimeGuard-Signature: sha256=<hmac of the body>`. Responses only show `webhookSecretSet`. Send `""` to remove it |
+| `escalationMinutes`, `escalationWebhookUrl`, `escalationEmail` | all | If nobody acknowledges an incident within N minutes (0 = off), alert these contacts once. Needs a webhook or an email |
+| `reminderMinutes` | all | 0 (off) or 5-1440. Repeats the normal alert while the incident is open and not acknowledged |
+| `slaTargetPercent` | all | 90-100 or `null`. Reports show if it was met and the error budget left |
+
+### Send a test alert
+`POST /api/services/:id/test-alert` -> one result per channel, for example
+`[ { "channel": "webhook", "ok": true, "message": "Sent" }, { "channel": "email", "ok": false, "skipped": true, "message": "Email is not enabled on this server (SMTP_HOST)" } ]`.
 
 ### Run a check
 `POST /api/services/:id/check` -> `201`
@@ -123,9 +135,32 @@ With no checks in the window, `uptimePercent` and `avgResponseTimeMs` are `null`
   "notes": [ { "_id": "...", "text": "Restarted the pod", "createdAt": "..." } ] }
 ```
 
+### Acknowledge an incident
+`POST /api/incidents/:id/acknowledge` (no body). Records who acknowledged and when, stops escalation and
+reminders. `409` if it is already acknowledged or resolved. The incident then has `acknowledgedAt` and
+`acknowledgedBy: { name }`.
+
 ### Post a public update
 `POST /api/incidents/:id/updates` with `{ "status": "investigating | identified | monitoring | resolved", "message": "..." }`
 (message 1-500 chars). Updates appear on the public status page; private notes never do.
+
+## Activity log
+`GET /api/audit?page=1&limit=25` -> your own entries, newest first: `{ action, target, ip, createdAt }`.
+Actions: `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,
+`apikey.created|deleted`, `password.changed`, `profile.updated`, `subscriber.removed`. Entries are deleted after 90 days.
+
+## Status page subscribers
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/public/status/:slug/subscribe` | `{ "email" }`. Public. Sends a confirmation email. `503` if the server has no SMTP |
+| POST | `/api/public/subscribe/confirm/:token` | The link in the confirmation email |
+| POST | `/api/public/unsubscribe/:token` | The link in every email |
+| GET | `/api/subscribers` | Owner: list `{ id, email, status, createdAt }` |
+| DELETE | `/api/subscribers/:id` | Owner: remove one |
+
+Subscribers get an email when a **public** service goes down or recovers and when you post a public update.
+Nothing is sent until the address is confirmed. The public page data has `subscriptionsEnabled` so the UI
+only shows the form when email works.
 
 ## Maintenance windows
 | Method | Endpoint | Purpose |
@@ -145,7 +180,7 @@ While a window is active, covered services get no checks, no incidents and no al
                   "uptimePercent": 99.9, "avgResponseTimeMs": 150, "incidents": 2,
                   "downtimeSeconds": 800, "longestOutageSeconds": 600, "mttrSeconds": 400 } ] }
 ```
-MTTR is the average duration of resolved incidents (`null` if none). An open incident counts as downtime until now.
+MTTR is the average duration of resolved incidents and MTTA the average time until acknowledgement (`null` if none). Each service row also has `slaTargetPercent`, `slaMet` and `errorBudgetRemainingPercent` (how much of the downtime your SLA allows is still unused). An open incident counts as downtime until now.
 
 `GET /api/reports/export?type=services|incidents&days=30` downloads CSV. Cells starting with `= + - @` are
 prefixed with a quote so spreadsheets do not run them as formulas.

@@ -2,9 +2,9 @@
 
 ## Automated
 ```
-cd server && npm test            # Jest + Supertest + mongodb-memory-server (228 tests)
+cd server && npm test            # Jest + Supertest + mongodb-memory-server (272 tests)
 cd server && npm run test:coverage
-cd client && npm test            # Vitest + React Testing Library (74 tests)
+cd client && npm test            # Vitest + React Testing Library (94 tests)
 ```
 The first backend run downloads a MongoDB binary (about 70 MB) and caches it. CI runs lint, tests and the build on every push.
 
@@ -57,6 +57,23 @@ Start the stack (`docker compose up --build`, or run server and client locally) 
 - [ ] On an open incident, post a public update. It appears on the public status page; a private note does not.
 - [ ] Reports: switch 7 / 30 / 90 days and download both CSV files. Open one in a spreadsheet.
 - [ ] API keys: create a key, copy it, run `curl <api>/services -H "X-API-Key: <key>"` (200). Revoke it and repeat (401). The key cannot list or create keys.
+
+**Acknowledge, escalation, test alerts, SLA**
+- [ ] Open an incident and click Acknowledge. The button becomes "Acknowledged by <you>". Reports show a MTTA.
+- [ ] Edit a service: set a webhook format (Slack/Discord/Teams), a signing secret, escalation 1 minute with an escalation email, reminders 15 minutes and an SLA target. Save, reopen: the secret field says a secret is saved and is never shown.
+- [ ] Click "Test alert". You get one message per channel saying Sent or why it was skipped or failed.
+- [ ] Reports shows SLA "Met" or "Breached" and the budget left.
+
+**Subscribers** (needs `SMTP_HOST`; for a local test run a mail catcher such as MailHog and point SMTP at it)
+- [ ] The public status page shows "Get updates by email". Subscribe: a confirmation email arrives. Open its link: "You are subscribed".
+- [ ] Post a public update on a public service's incident: the confirmed address gets an email with an unsubscribe link. A pending (unconfirmed) address gets nothing.
+- [ ] Open the unsubscribe link: "You are unsubscribed", and the address is gone from Account > Subscribers.
+
+**Account and activity**
+- [ ] Account: change the status page title and description. The public page shows them.
+- [ ] Change password with a wrong current password: error. With the right one: success, and an older browser session is signed out on its next request.
+- [ ] Activity lists sign-ins and changes, newest first.
+- [ ] Delete a throwaway account: it asks for the password, then removes everything and logs you out. Logging in again fails.
 
 **Alerts** (use a free webhook inspector URL, or a local receiver with `ALLOW_PRIVATE_URLS=true`)
 - [ ] Set a webhook on a service. When an incident opens and when it resolves, a POST arrives with `incident.opened` / `incident.resolved`.

@@ -544,13 +544,11 @@ describe('status page email subscribers', () => {
 
 describe('account settings', () => {
   it('updates the name and the public page title and description', async () => {
-    const res = await http
-      .put('/api/auth/me')
-      .send({
-        name: 'New Name',
-        statusTitle: 'Acme Status',
-        statusDescription: 'We keep things running.',
-      });
+    const res = await http.put('/api/auth/me').send({
+      name: 'New Name',
+      statusTitle: 'Acme Status',
+      statusDescription: 'We keep things running.',
+    });
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ name: 'New Name', statusTitle: 'Acme Status' });
     const page = (await request(app).get(`/api/public/status/${user.statusSlug}`)).body
@@ -741,7 +739,9 @@ describe('audit log', () => {
   });
 
   it('never throws when writing fails', async () => {
-    const spy = jest.spyOn(AuditLog, 'create').mockRejectedValueOnce(new Error('db down'));
+    const spy = jest
+      .spyOn(AuditLog, 'create')
+      .mockRejectedValueOnce(new Error('db down'));
     await expect(auditService.record(user._id, 'x')).resolves.toBeUndefined();
     spy.mockRestore();
   });
@@ -751,13 +751,11 @@ describe('audit log', () => {
       .data;
     await http.delete(`/api/api-keys/${key.id}`);
     const win = (
-      await http
-        .post('/api/maintenance')
-        .send({
-          title: 'Work',
-          startsAt: new Date(Date.now() + 3600000).toISOString(),
-          endsAt: new Date(Date.now() + 7200000).toISOString(),
-        })
+      await http.post('/api/maintenance').send({
+        title: 'Work',
+        startsAt: new Date(Date.now() + 3600000).toISOString(),
+        endsAt: new Date(Date.now() + 7200000).toISOString(),
+      })
     ).body.data;
     await http.delete(`/api/maintenance/${win._id}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -770,5 +768,17 @@ describe('audit log', () => {
         'maintenance.deleted',
       ])
     );
+  });
+});
+
+describe('audit ip address', () => {
+  it('stores the plain IPv4 address without the IPv6 prefix', async () => {
+    await auditService.record(user._id, 'test.ip', 'x', '::ffff:10.1.2.3');
+    await auditService.record(user._id, 'test.ip2', 'x', '203.0.113.9');
+    await auditService.record(user._id, 'test.ip3', 'x');
+    const ips = (await AuditLog.find({ owner: user._id }).sort({ action: 1 })).map(
+      (e) => e.ip
+    );
+    expect(ips).toEqual(['10.1.2.3', '203.0.113.9', '']);
   });
 });
