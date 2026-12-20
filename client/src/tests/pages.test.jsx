@@ -165,7 +165,7 @@ describe('API keys page', () => {
     expect(await screen.findByText('ug_abc1234secretsecret')).toBeInTheDocument();
     expect(screen.getByText(/will not be shown again/)).toBeInTheDocument();
     expect(await screen.findByText('ug_abc1234...')).toBeInTheDocument();
-    expect(api.createApiKey).toHaveBeenCalledWith('CI pipeline');
+    expect(api.createApiKey).toHaveBeenCalledWith('CI pipeline', 'write');
   });
 
   it('validates the name and confirms before revoking', async () => {

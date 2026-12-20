@@ -9,6 +9,8 @@ import {
   Gauge,
   Pencil,
   Bell,
+  BellOff,
+  BookOpen,
   Play,
   ShieldCheck,
   Trash2,
@@ -25,6 +27,7 @@ import {
   getUptime,
   getUptimeHistory,
   runCheck,
+  snoozeService,
   testAlert,
   updateService,
 } from '../api/client';
@@ -45,6 +48,7 @@ import { cloneValues } from '../utils/download';
 import {
   averageUptime,
   daysUntil,
+  formatDate,
   formatMs,
   formatPercent,
   formatRelative,
@@ -131,6 +135,18 @@ function ServiceDetail() {
     await load();
   };
 
+  const handleSnooze = async (event) => {
+    const minutes = Number(event.target.value);
+    event.target.value = '';
+    if (Number.isNaN(minutes)) return;
+    try {
+      setService({ ...service, ...(await snoozeService(id, minutes)) });
+      toast.success(minutes ? 'Alerts snoozed' : 'Alerts resumed');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
   const handleClone = async (values) => {
     const created = await createService(values);
     setCloning(false);
@@ -186,6 +202,16 @@ function ServiceDetail() {
           <p className="page-sub">
             {service.type === 'heartbeat' ? 'Heartbeat monitor' : service.url}
           </p>
+          {service.runbookUrl && (
+            <a
+              className="row small"
+              href={service.runbookUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <BookOpen size={14} /> Runbook
+            </a>
+          )}
           {(service.tags?.length > 0 || service.type !== 'http') && (
             <div className="chip-row">
               {service.type !== 'http' && <span className="chip">{service.type}</span>}
@@ -209,6 +235,20 @@ function ServiceDetail() {
           <button type="button" className="btn" onClick={handleTestAlert}>
             <Bell size={15} /> Test alert
           </button>
+          <select
+            aria-label="Snooze alerts"
+            className="btn snooze-select"
+            defaultValue=""
+            onChange={handleSnooze}
+          >
+            <option value="" disabled>
+              Snooze alerts
+            </option>
+            <option value="60">For 1 hour</option>
+            <option value="480">For 8 hours</option>
+            <option value="1440">For 24 hours</option>
+            <option value="0">Resume now</option>
+          </select>
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             <Pencil size={15} /> Edit
           </button>
@@ -226,6 +266,13 @@ function ServiceDetail() {
       </div>
 
       <ErrorMessage message={error} onRetry={load} />
+
+      {service.alertsMutedUntil && new Date(service.alertsMutedUntil) > new Date() && (
+        <div className="banner warn" role="status">
+          <BellOff size={18} /> Alerts are snoozed until{' '}
+          {formatDate(service.alertsMutedUntil)}. Checks and incidents continue.
+        </div>
+      )}
 
       {service.underMaintenance && (
         <div className="banner warn" role="status">

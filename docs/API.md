@@ -155,9 +155,19 @@ reminders. `409` if it is already acknowledged or resolved. The incident then ha
 - `PUT /api/incidents/:id/postmortem` `{ text }` (max 5000, empty clears). `409` while the incident is open.
 - `GET /api/public/status/:slug/rss` -> RSS 2.0 feed of recent incidents.
 
+## Batch 4 endpoints
+- `POST /api/services/:id/snooze` `{ minutes }` (0 clears, max 10080). Sets `alertsMutedUntil`.
+- Service fields: `runbookUrl` (http/https), `group` (max 30), `quietHoursStart` / `quietHoursEnd` (UTC hours 0-23, set both or neither).
+- Incidents now include `deliveries: [{ event, channel, ok, skipped, message, at }]` (latest 40).
+- `GET /api/incidents?q=text` matches the reason or the service name.
+- `POST /api/api-keys` accepts `scope: "write" | "read"`. Read keys get `403` on anything except GET/HEAD.
+- `PUT /api/auth/me` also accepts `statusAnnouncement` (max 300) and `statusAccent` (`#rrggbb` or empty).
+- Public status data now has `announcement`, `accent` and a `group` per service.
+- `GET /api/auth/me/export` (login token only) downloads all your data.
+
 ## Activity log
 `GET /api/audit?page=1&limit=25` -> your own entries, newest first: `{ action, target, ip, createdAt }`.
-Actions: `service.bulk_pause|bulk_resume|bulk_delete`, `service.imported`, `incident.postmortem`, `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,
+Actions: `service.snoozed|unsnoozed`, `service.bulk_pause|bulk_resume|bulk_delete`, `service.imported`, `incident.postmortem`, `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,
 `apikey.created|deleted`, `password.changed`, `profile.updated`, `subscriber.removed`. Entries are deleted after 90 days.
 
 ## Status page subscribers

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { Search, ShieldCheck } from 'lucide-react';
 import { getErrorMessage, getIncidents } from '../api/client';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
@@ -18,6 +18,7 @@ function Incidents() {
   const [meta, setMeta] = useState(null);
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -26,6 +27,7 @@ function Incidents() {
     try {
       const params = { page, limit: 10 };
       if (filter) params.status = filter;
+      if (search.trim()) params.q = search.trim();
       const result = await getIncidents(params);
       setIncidents(result.data);
       setMeta(result.meta);
@@ -35,7 +37,7 @@ function Incidents() {
     } finally {
       setLoading(false);
     }
-  }, [filter, page]);
+  }, [filter, page, search]);
 
   useEffect(() => {
     load();
@@ -70,6 +72,20 @@ function Incidents() {
         </div>
       </div>
 
+      <div className="toolbar">
+        <div className="search">
+          <Search size={16} />
+          <input
+            aria-label="Search incidents"
+            placeholder="Search by service or reason"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+      </div>
       <ErrorMessage message={error} onRetry={load} />
       {loading ? (
         <PageSkeleton />
@@ -77,9 +93,11 @@ function Incidents() {
         <section className="panel">
           {incidents.length === 0 ? (
             <EmptyState icon={ShieldCheck} title="No incidents found">
-              {filter === 'OPEN'
-                ? 'Everything is running smoothly.'
-                : 'Nothing to show here yet.'}
+              {search
+                ? 'No incident matches your search.'
+                : filter === 'OPEN'
+                  ? 'Everything is running smoothly.'
+                  : 'Nothing to show here yet.'}
             </EmptyState>
           ) : (
             incidents.map((incident) => (

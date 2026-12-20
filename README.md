@@ -59,6 +59,18 @@ email, and shows everything on a dashboard and on a shareable public status page
 - **Postmortems** on resolved incidents, shown on the public status page.
 - **RSS feed** of the status page: `/api/public/status/<slug>/rss`.
 
+**Alert control (batch 4)**
+- **Snooze alerts** for 1, 8 or 24 hours (checks and incidents keep running; test alerts still send).
+- **Quiet hours** per service (UTC): no reminders in the window, the first alert still goes out.
+- **Runbook link** per service, shown on the service page and added to every alert.
+- **Alert log** on each incident: every alert sent, failed or skipped, and why.
+- **Read-only API keys** (GET only, `403` on anything that changes data).
+- **Incident search** by service name or reason.
+
+**Public status page and account (batch 4)**
+- **Announcement banner**, **accent colour** and **service groups** on the public page.
+- **Download my data:** everything stored about your account as JSON (no passwords or secrets).
+
 **Accounts and security**
 - Register and login with JWT. Every user only sees their own services, incidents and data.
 - **Account page:** change password (signs out other devices), edit the public page title and description, delete the account and all its data.
@@ -248,8 +260,8 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 308 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
-- Frontend: 110 tests (Vitest, React Testing Library).
+- Backend: 339 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Frontend: 123 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.

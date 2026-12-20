@@ -188,6 +188,24 @@ function IncidentCard({ incident, onUpdated }) {
           {saving ? 'Adding...' : 'Add note'}
         </button>
       </form>
+      {incident.deliveries?.length > 0 && (
+        <details className="deliveries">
+          <summary>Alert log ({incident.deliveries.length})</summary>
+          <ul>
+            {incident.deliveries.map((d, i) => (
+              <li key={`${d.at}-${i}`}>
+                <span
+                  className={`badge ${d.ok ? 'badge-resolved' : d.skipped ? 'badge-warn' : 'badge-open'}`}
+                >
+                  {d.ok ? 'sent' : d.skipped ? 'skipped' : 'failed'}
+                </span>{' '}
+                {d.event} via {d.channel}: <span className="muted">{d.message}</span>{' '}
+                <span className="muted small">({formatDate(d.at)})</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {incident.status === 'RESOLVED' && (
         <form
           className="postmortem-form"

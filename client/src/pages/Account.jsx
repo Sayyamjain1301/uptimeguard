@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import {
   changePassword,
   deleteAccount,
   deleteSubscriber,
+  exportMyData,
   getErrorMessage,
   getFieldErrors,
   getSubscribers,
@@ -13,6 +14,7 @@ import ErrorMessage from '../components/ErrorMessage';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { saveFile } from '../utils/download';
 import { formatDate } from '../utils/format';
 import { validatePasswordChange } from '../utils/validation';
 
@@ -23,6 +25,8 @@ function ProfileSection() {
     name: user.name,
     statusTitle: user.statusTitle || '',
     statusDescription: user.statusDescription || '',
+    statusAnnouncement: user.statusAnnouncement || '',
+    statusAccent: user.statusAccent || '',
   });
   const [error, setError] = useState('');
   const [errors, setErrors] = useState({});
@@ -88,6 +92,48 @@ function ProfileSection() {
             onChange={handleChange}
           />
         </div>
+        <div className="form-row">
+          <label htmlFor="statusAnnouncement">Status page announcement</label>
+          <input
+            id="statusAnnouncement"
+            name="statusAnnouncement"
+            placeholder="e.g. Planned upgrade on Friday 22:00 UTC"
+            value={values.statusAnnouncement}
+            onChange={handleChange}
+          />
+          <span className="hint">
+            A banner at the top of your public page. Leave empty for none.
+          </span>
+          {errors.statusAnnouncement && (
+            <span className="field-error">{errors.statusAnnouncement}</span>
+          )}
+        </div>
+        <div className="form-row">
+          <label htmlFor="statusAccent">Accent colour</label>
+          <div className="row">
+            <input
+              id="statusAccentPicker"
+              type="color"
+              aria-label="Pick accent colour"
+              value={values.statusAccent || '#4f46e5'}
+              onChange={(event) =>
+                setValues((prev) => ({ ...prev, statusAccent: event.target.value }))
+              }
+              style={{ width: 48, padding: 2 }}
+            />
+            <input
+              id="statusAccent"
+              name="statusAccent"
+              placeholder="#4f46e5"
+              value={values.statusAccent}
+              onChange={handleChange}
+              style={{ maxWidth: 140 }}
+            />
+          </div>
+          {errors.statusAccent && (
+            <span className="field-error">{errors.statusAccent}</span>
+          )}
+        </div>
         <ErrorMessage message={error} />
         <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
           <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -95,6 +141,30 @@ function ProfileSection() {
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+function DataSection() {
+  const toast = useToast();
+  const handleDownload = async () => {
+    try {
+      saveFile(JSON.stringify(await exportMyData(), null, 2), 'uptimeguard-my-data.json');
+      toast.success('Your data was downloaded');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+  return (
+    <section className="panel">
+      <h2>Your data</h2>
+      <p className="muted small">
+        Download everything we store about your account (services, incidents, maintenance,
+        activity) as one JSON file. Passwords and secrets are never included.
+      </p>
+      <button type="button" className="btn" onClick={handleDownload}>
+        <Download size={16} /> Download my data
+      </button>
     </section>
   );
 }
@@ -337,6 +407,7 @@ function Account() {
       </div>
       <ProfileSection />
       <PasswordSection />
+      <DataSection />
       <SubscribersSection />
       <DangerSection />
     </div>

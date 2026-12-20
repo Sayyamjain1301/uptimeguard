@@ -18,6 +18,7 @@ function ApiKeys() {
   const toast = useToast();
   const [keys, setKeys] = useState([]);
   const [name, setName] = useState('');
+  const [scope, setScope] = useState('write');
   const [newKey, setNewKey] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -48,7 +49,7 @@ function ApiKeys() {
     setCreating(true);
     setError('');
     try {
-      setNewKey(await createApiKey(name.trim()));
+      setNewKey(await createApiKey(name.trim(), scope));
       setName('');
       await load();
     } catch (err) {
@@ -118,6 +119,15 @@ function ApiKeys() {
             onChange={(event) => setName(event.target.value)}
             style={{ maxWidth: 320 }}
           />
+          <select
+            aria-label="Key access"
+            value={scope}
+            onChange={(event) => setScope(event.target.value)}
+            style={{ width: 'auto' }}
+          >
+            <option value="write">Full access</option>
+            <option value="read">Read-only</option>
+          </select>
           <button type="submit" className="btn btn-primary" disabled={creating}>
             {creating ? 'Creating...' : 'Create key'}
           </button>
@@ -138,6 +148,7 @@ function ApiKeys() {
                 <tr>
                   <th>Name</th>
                   <th>Key</th>
+                  <th>Access</th>
                   <th>Created</th>
                   <th>Last used</th>
                   <th />
@@ -150,6 +161,7 @@ function ApiKeys() {
                     <td>
                       <code>{key.prefix}...</code>
                     </td>
+                    <td>{key.scope === 'read' ? 'Read-only' : 'Full'}</td>
                     <td className="small">{formatDate(key.createdAt)}</td>
                     <td className="small">
                       {key.lastUsedAt ? formatRelative(key.lastUsedAt) : 'never'}

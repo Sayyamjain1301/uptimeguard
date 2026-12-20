@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Megaphone,
   Moon,
   Sun,
   Wrench,
@@ -22,6 +23,25 @@ import StatusBadge from '../components/StatusBadge';
 import UptimeBar from '../components/UptimeBar';
 import useTheme from '../hooks/useTheme';
 import { formatDate, formatDuration, formatPercent } from '../utils/format';
+
+// A custom accent colour only changes the page's own colour variables.
+const accentStyle = (accent) =>
+  accent
+    ? {
+        '--primary': accent,
+        '--primary-soft': `color-mix(in srgb, ${accent} 14%, transparent)`,
+      }
+    : undefined;
+
+// Groups services in the order their group first appears; ungrouped ones come first.
+const groupServices = (services) => {
+  const groups = new Map();
+  services.forEach((service) => {
+    const key = service.group || '';
+    groups.set(key, [...(groups.get(key) || []), service]);
+  });
+  return [...groups.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0));
+};
 
 const BANNERS = {
   operational: { text: 'All systems operational', Icon: CheckCircle2 },
@@ -125,7 +145,7 @@ function StatusPage() {
   const { text, Icon } = BANNERS[data.overallStatus];
 
   return (
-    <div className="status-wrap">
+    <div className="status-wrap" style={accentStyle(data.accent)}>
       <div className="status-top">
         <div>
           <h1>{data.name}</h1>
@@ -144,6 +164,12 @@ function StatusPage() {
       <div className={`status-banner ${data.overallStatus}`} role="status">
         <Icon size={26} /> {text}
       </div>
+
+      {data.announcement && (
+        <div className="banner info" role="note">
+          <Megaphone size={18} /> <span>{data.announcement}</span>
+        </div>
+      )}
 
       {data.maintenance?.length > 0 && (
         <section className="panel">
@@ -170,25 +196,30 @@ function StatusPage() {
 
       {data.services.length > 0 && (
         <section className="panel">
-          {data.services.map((service) => (
-            <div className="status-service" key={service.name}>
-              <div className="status-service-head">
-                <strong>{service.name}</strong>
-                <span className="row">
-                  <span className="muted small mono">
-                    {formatPercent(service.uptimePercent)} uptime
-                  </span>
-                  {service.underMaintenance && (
-                    <span className="badge badge-warn">Maintenance</span>
-                  )}
-                  <StatusBadge status={service.currentStatus} />
-                </span>
-              </div>
-              <UptimeBar days={service.days} />
-              <div className="uptime-scale">
-                <span>90 days ago</span>
-                <span>Today</span>
-              </div>
+          {groupServices(data.services).map(([group, list]) => (
+            <div key={group || 'ungrouped'} className="status-group">
+              {group && <h3 className="status-group-title">{group}</h3>}
+              {list.map((service) => (
+                <div className="status-service" key={service.name}>
+                  <div className="status-service-head">
+                    <strong>{service.name}</strong>
+                    <span className="row">
+                      <span className="muted small mono">
+                        {formatPercent(service.uptimePercent)} uptime
+                      </span>
+                      {service.underMaintenance && (
+                        <span className="badge badge-warn">Maintenance</span>
+                      )}
+                      <StatusBadge status={service.currentStatus} />
+                    </span>
+                  </div>
+                  <UptimeBar days={service.days} />
+                  <div className="uptime-scale">
+                    <span>90 days ago</span>
+                    <span>Today</span>
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </section>

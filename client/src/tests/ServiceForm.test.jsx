@@ -32,6 +32,10 @@ describe('ServiceForm', () => {
     await userEvent.click(screen.getByLabelText('Show on public status page'));
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(onSubmit).toHaveBeenCalledWith({
+      group: '',
+      runbookUrl: '',
+      quietHoursStart: null,
+      quietHoursEnd: null,
       type: 'http',
       name: 'My API',
       url: 'https://example.com',

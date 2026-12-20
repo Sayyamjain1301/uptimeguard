@@ -70,6 +70,9 @@ export const bulkServices = (action, ids) =>
 export const exportServices = () => unwrap(http.get('/services/export'));
 export const importServices = (services) =>
   unwrap(http.post('/services/import', { services }));
+export const snoozeService = (id, minutes) =>
+  unwrap(http.post(`/services/${id}/snooze`, { minutes }));
+export const exportMyData = () => unwrap(http.get('/auth/me/export'));
 export const getTags = () => unwrap(http.get('/services/tags'));
 export const testAlert = (id) => unwrap(http.post(`/services/${id}/test-alert`));
 
@@ -97,7 +100,8 @@ export const downloadCsv = (type, days) =>
     .get('/reports/export', { params: { type, days }, responseType: 'blob' })
     .then((res) => res.data);
 export const getApiKeys = () => unwrap(http.get('/api-keys'));
-export const createApiKey = (name) => unwrap(http.post('/api-keys', { name }));
+export const createApiKey = (name, scope = 'write') =>
+  unwrap(http.post('/api-keys', { name, scope }));
 export const deleteApiKey = (id) => unwrap(http.delete(`/api-keys/${id}`));
 
 // ----- Activity, subscribers, public subscribe pages -----

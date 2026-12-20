@@ -9,6 +9,11 @@ const TYPES = [
   { value: 'heartbeat', label: 'Heartbeat (cron job)' },
 ];
 
+const HOURS = [
+  ['', 'Off'],
+  ...Array.from({ length: 24 }, (_, h) => [h, `${String(h).padStart(2, '0')}:00`]),
+];
+
 const EMPTY = {
   type: 'http',
   name: '',
@@ -24,6 +29,10 @@ const EMPTY = {
   keywordMode: '',
   slowThresholdMs: '',
   tagsText: '',
+  group: '',
+  runbookUrl: '',
+  quietHoursStart: '',
+  quietHoursEnd: '',
   alertWebhookUrl: '',
   alertWebhookType: 'generic',
   webhookSecret: '',
@@ -43,6 +52,8 @@ const toFormValues = (service = {}) => ({
   ...service,
   slowThresholdMs: service.slowThresholdMs ?? '',
   slaTargetPercent: service.slaTargetPercent ?? '',
+  quietHoursStart: service.quietHoursStart ?? '',
+  quietHoursEnd: service.quietHoursEnd ?? '',
   webhookSecret: '',
   headersText: (service.requestHeaders || [])
     .map((h) => `${h.name}: ${h.value}`)
@@ -74,6 +85,11 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
       timeoutSeconds: Number(values.timeoutSeconds),
       failureThreshold: Number(values.failureThreshold),
       tags: parseTags(values.tagsText),
+      group: values.group.trim(),
+      runbookUrl: values.runbookUrl.trim(),
+      quietHoursStart:
+        values.quietHoursStart === '' ? null : Number(values.quietHoursStart),
+      quietHoursEnd: values.quietHoursEnd === '' ? null : Number(values.quietHoursEnd),
       alertWebhookUrl: values.alertWebhookUrl.trim(),
       alertWebhookType: values.alertWebhookType,
       alertEmail: values.alertEmail.trim(),
@@ -304,6 +320,23 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
           hint: 'Comma separated, up to 5. Use them to filter the dashboard.',
         })}
 
+        {field(
+          'group',
+          'Status page group',
+          text('group', { placeholder: 'e.g. Core, Payments' }),
+          {
+            hint: 'Services in the same group are listed together on your public page.',
+          }
+        )}
+        {field(
+          'runbookUrl',
+          'Runbook link',
+          text('runbookUrl', {
+            placeholder: 'https://wiki.example.com/runbooks/payments',
+          }),
+          { hint: 'Added to every alert so whoever is on call knows where to start.' }
+        )}
+
         <div className="form-section full">Alerts (optional)</div>
         {field(
           'alertEmail',
@@ -387,6 +420,20 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
           'escalationWebhookUrl',
           'Escalation webhook',
           text('escalationWebhookUrl', { placeholder: 'https://hooks.slack.com/...' })
+        )}
+
+        {field(
+          'quietHoursStart',
+          'Quiet hours from (UTC)',
+          select('quietHoursStart', HOURS),
+          {
+            hint: 'No reminders during this window. The first alert still goes out.',
+          }
+        )}
+        {field(
+          'quietHoursEnd',
+          'Quiet hours until (UTC)',
+          select('quietHoursEnd', HOURS)
         )}
 
         <div className="form-section full">Reliability goal (optional)</div>
