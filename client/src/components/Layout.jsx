@@ -4,11 +4,13 @@ import {
   AlertTriangle,
   BarChart3,
   ExternalLink,
+  History,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
   Sun,
+  UserRound,
   Wrench,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +44,12 @@ function Layout() {
           </NavLink>
           <NavLink to="/api-keys">
             <KeyRound size={18} /> <span>API keys</span>
+          </NavLink>
+          <NavLink to="/activity">
+            <History size={18} /> <span>Activity</span>
+          </NavLink>
+          <NavLink to="/account">
+            <UserRound size={18} /> <span>Account</span>
           </NavLink>
           <a href={`/status/${user.statusSlug}`} target="_blank" rel="noreferrer">
             <ExternalLink size={18} /> <span>Status page</span>

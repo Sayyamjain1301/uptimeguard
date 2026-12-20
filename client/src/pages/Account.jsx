@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import {
+  changePassword,
+  deleteAccount,
+  deleteSubscriber,
+  getErrorMessage,
+  getFieldErrors,
+  getSubscribers,
+  updateProfile,
+} from '../api/client';
+import ErrorMessage from '../components/ErrorMessage';
+import Modal from '../components/Modal';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { formatDate } from '../utils/format';
+import { validatePasswordChange } from '../utils/validation';
+
+function ProfileSection() {
+  const { user, setUserData } = useAuth();
+  const toast = useToast();
+  const [values, setValues] = useState({
+    name: user.name,
+    statusTitle: user.statusTitle || '',
+    statusDescription: user.statusDescription || '',
+  });
+  const [error, setError] = useState('');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const handleChange = (event) =>
+    setValues((prev) => ({ ...prev, [event.target.name]: event.target.value }));
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (values.name.trim().length < 2) {
+      setErrors({ name: 'Name must be at least 2 characters' });
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setErrors({});
+    try {
+      setUserData(await updateProfile(values));
+      toast.success('Profile saved');
+    } catch (err) {
+      setErrors(getFieldErrors(err));
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="panel">
+      <h2>Profile and public status page</h2>
+      <form className="form" onSubmit={handleSubmit} noValidate style={{ maxWidth: 560 }}>
+        <div className="form-row">
+          <label htmlFor="name">Your name</label>
+          <input
+            id="name"
+            name="name"
+            value={values.name}
+            onChange={handleChange}
+            aria-invalid={Boolean(errors.name)}
+          />
+          {errors.name && <span className="field-error">{errors.name}</span>}
+        </div>
+        <div className="form-row">
+          <label htmlFor="statusTitle">Status page title</label>
+          <input
+            id="statusTitle"
+            name="statusTitle"
+            placeholder={user.name}
+            value={values.statusTitle}
+            onChange={handleChange}
+          />
+          <span className="hint">
+            Shown at the top of your public page. Leave empty to use your name.
+          </span>
+        </div>
+        <div className="form-row">
+          <label htmlFor="statusDescription">Status page description</label>
+          <input
+            id="statusDescription"
+            name="statusDescription"
+            value={values.statusDescription}
+            onChange={handleChange}
+          />
+        </div>
+        <ErrorMessage message={error} />
+        <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Save profile'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function PasswordSection() {
+  const { applySession } = useAuth();
+  const toast = useToast();
+  const [values, setValues] = useState({ currentPassword: '', newPassword: '' });
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleChange = (event) =>
+    setValues((prev) => ({ ...prev, [event.target.name]: event.target.value }));
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const found = validatePasswordChange(values);
+    setErrors(found);
+    setError('');
+    if (Object.keys(found).length > 0) return;
+    setSaving(true);
+    try {
+      applySession(await changePassword(values));
+      setValues({ currentPassword: '', newPassword: '' });
+      toast.success('Password changed. Other devices were signed out.');
+    } catch (err) {
+      setErrors({ currentPassword: getFieldErrors(err).password });
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const input = (name, label, autoComplete) => (
+    <div className="form-row">
+      <label htmlFor={name}>{label}</label>
+      <input
+        id={name}
+        name={name}
+        type="password"
+        autoComplete={autoComplete}
+        value={values[name]}
+        onChange={handleChange}
+        aria-invalid={Boolean(errors[name])}
+      />
+      {errors[name] && (
+        <span className="field-error" role="alert">
+          {errors[name]}
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="panel">
+      <h2>Change password</h2>
+      <form className="form" onSubmit={handleSubmit} noValidate style={{ maxWidth: 560 }}>
+        {input('currentPassword', 'Current password', 'current-password')}
+        {input('newPassword', 'New password', 'new-password')}
+        <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Change password'}
+          </button>
+        </div>
+        <ErrorMessage message={error} />
+      </form>
+    </section>
+  );
+}
+
+function SubscribersSection() {
+  const toast = useToast();
+  const [subscribers, setSubscribers] = useState([]);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setSubscribers(await getSubscribers());
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const remove = async (subscriber) => {
+    try {
+      await deleteSubscriber(subscriber.id);
+      toast.success('Subscriber removed');
+      await load();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  return (
+    <section className="panel">
+      <h2>Status page subscribers</h2>
+      <ErrorMessage message={error} />
+      {subscribers.length === 0 ? (
+        <p className="muted">
+          Nobody has subscribed yet. Visitors can sign up for email updates on your public
+          status page (needs SMTP settings on the server).
+        </p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Since</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {subscribers.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.email}</td>
+                  <td>
+                    <span
+                      className={`badge ${s.status === 'confirmed' ? 'badge-up' : 'badge-unknown'}`}
+                    >
+                      {s.status}
+                    </span>
+                  </td>
+                  <td className="small">{formatDate(s.createdAt)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-icon btn-danger"
+                      aria-label={`Remove ${s.email}`}
+                      onClick={() => remove(s)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DangerSection() {
+  const { logout } = useAuth();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleDelete = async (event) => {
+    event.preventDefault();
+    if (!password) {
+      setError('Enter your password to confirm');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await deleteAccount(password);
+      toast.success('Your account was deleted');
+      logout();
+    } catch (err) {
+      setError(getFieldErrors(err).password || getErrorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel">
+      <h2>Delete account</h2>
+      <p className="muted">
+        Permanently deletes your account, services, check history, incidents, API keys and
+        subscribers. This cannot be undone.
+      </p>
+      <button
+        type="button"
+        className="btn btn-danger"
+        style={{ marginTop: 12 }}
+        onClick={() => setOpen(true)}
+      >
+        <Trash2 size={15} /> Delete my account
+      </button>
+      {open && (
+        <Modal title="Delete your account?" onClose={() => setOpen(false)} narrow>
+          <form className="form" onSubmit={handleDelete} noValidate>
+            <div className="form-row">
+              <label htmlFor="confirmPassword">Enter your password to confirm</label>
+              <input
+                id="confirmPassword"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
+            {error && (
+              <span className="field-error" role="alert">
+                {error}
+              </span>
+            )}
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setOpen(false)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-danger-solid" disabled={busy}>
+                {busy ? 'Deleting...' : 'Delete forever'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function Account() {
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>Account</h1>
+          <p className="page-sub">
+            Your profile, password and public status page settings.
+          </p>
+        </div>
+      </div>
+      <ProfileSection />
+      <PasswordSection />
+      <SubscribersSection />
+      <DangerSection />
+    </div>
+  );
+}
+
+export default Account;

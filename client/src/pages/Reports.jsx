@@ -117,6 +117,14 @@ function Reports() {
                 <div className="card-label">MTTR (mean time to recover)</div>
               </div>
             </div>
+            <div className="card">
+              <div>
+                <div className="card-value">
+                  {formatDuration(report.totals.mttaSeconds)}
+                </div>
+                <div className="card-label">MTTA (mean time to acknowledge)</div>
+              </div>
+            </div>
           </div>
           <section className="panel">
             {report.services.length === 0 ? (
@@ -135,6 +143,8 @@ function Reports() {
                       <th>Downtime</th>
                       <th>Longest outage</th>
                       <th>MTTR</th>
+                      <th>MTTA</th>
+                      <th>SLA</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -149,6 +159,29 @@ function Reports() {
                         <td>{formatDuration(row.downtimeSeconds)}</td>
                         <td>{formatDuration(row.longestOutageSeconds)}</td>
                         <td>{formatDuration(row.mttrSeconds)}</td>
+                        <td>{formatDuration(row.mttaSeconds)}</td>
+                        <td>
+                          {row.slaTargetPercent === null ? (
+                            '-'
+                          ) : (
+                            <>
+                              <span
+                                className={`badge ${row.slaMet === false ? 'badge-down' : 'badge-up'}`}
+                              >
+                                {row.slaMet === null
+                                  ? 'No data'
+                                  : row.slaMet
+                                    ? 'Met'
+                                    : 'Breached'}
+                              </span>{' '}
+                              <span className="muted small">
+                                goal {row.slaTargetPercent}%
+                                {row.errorBudgetRemainingPercent !== null &&
+                                  `, ${row.errorBudgetRemainingPercent}% budget left`}
+                              </span>
+                            </>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -98,3 +98,28 @@ describe('parseHeaders and parseTags', () => {
     expect(parseTags('')).toEqual([]);
   });
 });
+
+describe('validatePasswordChange', () => {
+  it('needs the current password and a different, long enough new one', async () => {
+    const { validatePasswordChange } = await import('../utils/validation');
+    expect(
+      validatePasswordChange({ currentPassword: '', newPassword: 'longenough1' })
+        .currentPassword
+    ).toBeDefined();
+    expect(
+      validatePasswordChange({ currentPassword: 'old', newPassword: 'short' }).newPassword
+    ).toBeDefined();
+    expect(
+      validatePasswordChange({
+        currentPassword: 'samepassword',
+        newPassword: 'samepassword',
+      }).newPassword
+    ).toBe('Choose a different password');
+    expect(
+      validatePasswordChange({
+        currentPassword: 'oldpassword',
+        newPassword: 'newpassword1',
+      })
+    ).toEqual({});
+  });
+});

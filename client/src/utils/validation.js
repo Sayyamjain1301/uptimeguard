@@ -95,11 +95,51 @@ export const validateService = (values) => {
       }
     }
   }
+  const escalation = Number(values.escalationMinutes || 0);
+  if (!Number.isInteger(escalation) || escalation < 0 || escalation > 240) {
+    errors.escalationMinutes = 'Enter 0 (off) to 240 minutes';
+  } else if (
+    escalation > 0 &&
+    !values.escalationWebhookUrl?.trim() &&
+    !values.escalationEmail?.trim()
+  ) {
+    errors.escalationMinutes = 'Add an escalation webhook or email first';
+  }
+  const escEmail = (values.escalationEmail || '').trim();
+  if (escEmail && !EMAIL.test(escEmail)) errors.escalationEmail = 'Enter a valid email';
+  const escHook = (values.escalationWebhookUrl || '').trim();
+  if (escHook && !isHttpUrl(escHook))
+    errors.escalationWebhookUrl = 'Enter a valid http or https URL';
+  const reminder = Number(values.reminderMinutes || 0);
+  if (
+    reminder !== 0 &&
+    (!Number.isInteger(reminder) || reminder < 5 || reminder > 1440)
+  ) {
+    errors.reminderMinutes = 'Choose off or every 5 to 1440 minutes';
+  }
+  const sla = values.slaTargetPercent;
+  if (sla !== '' && sla !== null && sla !== undefined) {
+    const target = Number(sla);
+    if (Number.isNaN(target) || target < 90 || target > 100) {
+      errors.slaTargetPercent = 'Enter 90 to 100, or leave empty';
+    }
+  }
   const tags = parseTags(values.tagsText);
   if (tags.length > 5) errors.tagsText = 'Use at most 5 tags';
   else if (tags.some((tag) => !TAG.test(tag))) {
     errors.tagsText =
       'Tags are 2-20 characters: letters, digits, spaces, dashes or underscores';
+  }
+  return errors;
+};
+
+export const validatePasswordChange = (values) => {
+  const errors = {};
+  if (!values.currentPassword) errors.currentPassword = 'Enter your current password';
+  if (values.newPassword.length < 8)
+    errors.newPassword = 'Password must be at least 8 characters';
+  else if (values.newPassword === values.currentPassword) {
+    errors.newPassword = 'Choose a different password';
   }
   return errors;
 };

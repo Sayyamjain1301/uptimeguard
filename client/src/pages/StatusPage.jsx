@@ -9,7 +9,8 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { getErrorMessage, getPublicStatus } from '../api/client';
+import { useState as useFormState } from 'react';
+import { getErrorMessage, getPublicStatus, subscribeToStatus } from '../api/client';
 import ErrorMessage from '../components/ErrorMessage';
 import { PageSkeleton } from '../components/Skeleton';
 import StatusBadge from '../components/StatusBadge';
@@ -23,6 +24,62 @@ const BANNERS = {
   major_outage: { text: 'Major outage', Icon: XCircle },
   no_services: { text: 'No services to show yet', Icon: Activity },
 };
+
+// Lets visitors get an email when something breaks. Only shown when the server can send email.
+function SubscribeForm({ slug }) {
+  const [email, setEmail] = useFormState('');
+  const [message, setMessage] = useFormState('');
+  const [error, setError] = useFormState('');
+  const [busy, setBusy] = useFormState(false);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await subscribeToStatus(slug, email.trim());
+      setMessage(result.message);
+      setEmail('');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel">
+      <h2>Get updates by email</h2>
+      <form className="note-form" onSubmit={handleSubmit} noValidate>
+        <input
+          type="email"
+          aria-label="Your email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Sending...' : 'Subscribe'}
+        </button>
+      </form>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="muted" role="status">
+          {message}
+        </p>
+      )}
+    </section>
+  );
+}
 
 // Public page: no login. Anyone with the link can see it.
 function StatusPage() {
@@ -67,7 +124,7 @@ function StatusPage() {
       <div className="status-top">
         <div>
           <h1>{data.name}</h1>
-          <p className="page-sub">Service status</p>
+          <p className="page-sub">{data.description || 'Service status'}</p>
         </div>
         <button
           type="button"
@@ -167,6 +224,7 @@ function StatusPage() {
           ))
         )}
       </section>
+      {data.subscriptionsEnabled && <SubscribeForm slug={slug} />}
       <p className="footer">Powered by UptimeGuard</p>
     </div>
   );

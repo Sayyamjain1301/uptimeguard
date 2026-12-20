@@ -44,6 +44,10 @@ const unwrapPaged = (request) =>
 export const registerUser = (body) => unwrap(http.post('/auth/register', body));
 export const loginUser = (body) => unwrap(http.post('/auth/login', body));
 export const getMe = () => unwrap(http.get('/auth/me'));
+export const updateProfile = (body) => unwrap(http.put('/auth/me', body));
+export const changePassword = (body) => unwrap(http.put('/auth/password', body));
+export const deleteAccount = (password) =>
+  unwrap(http.delete('/auth/me', { data: { password } }));
 
 // ----- Services -----
 export const getServices = (params) => unwrapPaged(http.get('/services', { params }));
@@ -60,6 +64,7 @@ export const getUptimeHistory = (id, days = 30) =>
   unwrap(http.get(`/services/${id}/uptime-history`, { params: { days } }));
 
 export const getTags = () => unwrap(http.get('/services/tags'));
+export const testAlert = (id) => unwrap(http.post(`/services/${id}/test-alert`));
 
 // ----- Incidents, dashboard, public page -----
 export const getIncidents = (params) => unwrapPaged(http.get('/incidents', { params }));
@@ -67,6 +72,8 @@ export const addIncidentNote = (id, text) =>
   unwrap(http.post(`/incidents/${id}/notes`, { text }));
 export const addIncidentUpdate = (id, body) =>
   unwrap(http.post(`/incidents/${id}/updates`, body));
+export const acknowledgeIncident = (id) =>
+  unwrap(http.post(`/incidents/${id}/acknowledge`));
 export const getSummary = () => unwrap(http.get('/dashboard/summary'));
 export const getPublicStatus = (slug) => unwrap(http.get(`/public/status/${slug}`));
 
@@ -82,6 +89,16 @@ export const downloadCsv = (type, days) =>
 export const getApiKeys = () => unwrap(http.get('/api-keys'));
 export const createApiKey = (name) => unwrap(http.post('/api-keys', { name }));
 export const deleteApiKey = (id) => unwrap(http.delete(`/api-keys/${id}`));
+
+// ----- Activity, subscribers, public subscribe pages -----
+export const getAudit = (params) => unwrapPaged(http.get('/audit', { params }));
+export const getSubscribers = () => unwrap(http.get('/subscribers'));
+export const deleteSubscriber = (id) => unwrap(http.delete(`/subscribers/${id}`));
+export const subscribeToStatus = (slug, email) =>
+  unwrap(http.post(`/public/status/${slug}/subscribe`, { email }));
+export const confirmSubscription = (token) =>
+  unwrap(http.post(`/public/subscribe/confirm/${token}`));
+export const unsubscribe = (token) => unwrap(http.post(`/public/unsubscribe/${token}`));
 
 // ----- Error helpers -----
 // Turns any axios error into a message a user can read.

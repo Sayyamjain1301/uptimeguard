@@ -50,6 +50,12 @@ export function AuthProvider({ children }) {
       login: (body) => authenticate(loginUser, body),
       register: (body) => authenticate(registerUser, body),
       logout,
+      // After a password change the server returns a new token; older ones stop working.
+      applySession: ({ user: next, token }) => {
+        setToken(token);
+        setUser(next);
+      },
+      setUserData: setUser,
     }),
     [user, loading, authenticate, logout]
   );

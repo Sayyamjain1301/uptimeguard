@@ -7,6 +7,7 @@ import {
   Copy,
   Gauge,
   Pencil,
+  Bell,
   Play,
   ShieldCheck,
   Trash2,
@@ -22,6 +23,7 @@ import {
   getUptime,
   getUptimeHistory,
   runCheck,
+  testAlert,
   updateService,
 } from '../api/client';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -106,6 +108,18 @@ function ServiceDetail() {
     }
   };
 
+  const handleTestAlert = async () => {
+    try {
+      const results = await testAlert(id);
+      results.forEach((result) => {
+        const label = result.channel === 'webhook' ? 'Webhook' : 'Email';
+        toast[result.ok ? 'success' : 'error'](`${label}: ${result.message}`);
+      });
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
   const handleUpdate = async (values) => {
     await updateService(id, values);
     setEditing(false);
@@ -180,6 +194,9 @@ function ServiceDetail() {
             disabled={checking}
           >
             <Play size={15} /> {checking ? 'Checking...' : 'Check now'}
+          </button>
+          <button type="button" className="btn" onClick={handleTestAlert}>
+            <Bell size={15} /> Test alert
           </button>
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             <Pencil size={15} /> Edit

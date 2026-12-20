@@ -47,7 +47,13 @@ describe('ServiceForm', () => {
       slowThresholdMs: null,
       tags: [],
       alertWebhookUrl: '',
+      alertWebhookType: 'generic',
       alertEmail: '',
+      escalationMinutes: 0,
+      escalationWebhookUrl: '',
+      escalationEmail: '',
+      reminderMinutes: 0,
+      slaTargetPercent: null,
       isPublic: true,
       isActive: true,
     });
@@ -174,5 +180,74 @@ describe('ServiceForm monitor types', () => {
     expect(screen.getByLabelText('Headers')).toHaveValue('X-Env: prod');
     expect(screen.getByLabelText('Tags')).toHaveValue('prod, api');
     expect(screen.getByLabelText('Slow if slower than (ms)')).toHaveValue(800);
+  });
+});
+
+describe('ServiceForm alerting options', () => {
+  const fillBasics = async () => {
+    await userEvent.type(screen.getByLabelText('Name'), 'Shop');
+    await userEvent.type(screen.getByLabelText('URL'), 'https://shop.example.com');
+  };
+
+  it('sends webhook format, signing secret, escalation, reminders and SLA target', async () => {
+    const onSubmit = vi.fn().mockResolvedValue();
+    render(<ServiceForm submitLabel="Add" onSubmit={onSubmit} />);
+    await fillBasics();
+    await userEvent.selectOptions(screen.getByLabelText('Webhook format'), 'slack');
+    await userEvent.type(screen.getByLabelText('Signing secret'), 's3cret');
+    await userEvent.type(screen.getByLabelText('Escalation email'), 'boss@example.com');
+    await userEvent.clear(screen.getByLabelText('Escalate after (minutes)'));
+    await userEvent.type(screen.getByLabelText('Escalate after (minutes)'), '15');
+    await userEvent.selectOptions(screen.getByLabelText('Remind every'), '60');
+    await userEvent.type(screen.getByLabelText('SLA target (% uptime)'), '99.9');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        alertWebhookType: 'slack',
+        webhookSecret: 's3cret',
+        escalationMinutes: 15,
+        escalationEmail: 'boss@example.com',
+        reminderMinutes: 60,
+        slaTargetPercent: 99.9,
+      })
+    );
+  });
+
+  it('refuses escalation without a contact and a bad SLA target', async () => {
+    const onSubmit = vi.fn();
+    render(<ServiceForm submitLabel="Add" onSubmit={onSubmit} />);
+    await fillBasics();
+    await userEvent.clear(screen.getByLabelText('Escalate after (minutes)'));
+    await userEvent.type(screen.getByLabelText('Escalate after (minutes)'), '15');
+    await userEvent.type(screen.getByLabelText('SLA target (% uptime)'), '50');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(
+      screen.getByText('Add an escalation webhook or email first')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enter 90 to 100, or leave empty')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved secret unless it is replaced or removed', async () => {
+    const onSubmit = vi.fn().mockResolvedValue();
+    const service = {
+      _id: 's1',
+      type: 'http',
+      name: 'Shop',
+      url: 'https://shop.example.com',
+      webhookSecretSet: true,
+    };
+    const { unmount } = render(
+      <ServiceForm initialValues={service} submitLabel="Save" onSubmit={onSubmit} />
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('webhookSecret');
+    unmount();
+
+    const again = vi.fn().mockResolvedValue();
+    render(<ServiceForm initialValues={service} submitLabel="Save" onSubmit={again} />);
+    await userEvent.click(screen.getByLabelText('Remove the saved signing secret'));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(again.mock.calls[0][0].webhookSecret).toBe('');
   });
 });

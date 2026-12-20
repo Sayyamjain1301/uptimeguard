@@ -25,7 +25,14 @@ const EMPTY = {
   slowThresholdMs: '',
   tagsText: '',
   alertWebhookUrl: '',
+  alertWebhookType: 'generic',
+  webhookSecret: '',
   alertEmail: '',
+  escalationMinutes: 0,
+  escalationWebhookUrl: '',
+  escalationEmail: '',
+  reminderMinutes: 0,
+  slaTargetPercent: '',
   isPublic: false,
   isActive: true,
 };
@@ -35,6 +42,8 @@ const toFormValues = (service = {}) => ({
   ...EMPTY,
   ...service,
   slowThresholdMs: service.slowThresholdMs ?? '',
+  slaTargetPercent: service.slaTargetPercent ?? '',
+  webhookSecret: '',
   headersText: (service.requestHeaders || [])
     .map((h) => `${h.name}: ${h.value}`)
     .join('\n'),
@@ -47,6 +56,7 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [clearSecret, setClearSecret] = useState(false);
   const { type } = values;
 
   const handleChange = (event) => {
@@ -65,10 +75,20 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
       failureThreshold: Number(values.failureThreshold),
       tags: parseTags(values.tagsText),
       alertWebhookUrl: values.alertWebhookUrl.trim(),
+      alertWebhookType: values.alertWebhookType,
       alertEmail: values.alertEmail.trim(),
+      escalationMinutes: Number(values.escalationMinutes || 0),
+      escalationWebhookUrl: values.escalationWebhookUrl.trim(),
+      escalationEmail: values.escalationEmail.trim(),
+      reminderMinutes: Number(values.reminderMinutes || 0),
+      slaTargetPercent:
+        values.slaTargetPercent === '' ? null : Number(values.slaTargetPercent),
       isPublic: values.isPublic,
       isActive: values.isActive,
     };
+    // The secret is write-only: leave the field out to keep the saved one.
+    if (clearSecret) payload.webhookSecret = '';
+    else if (values.webhookSecret) payload.webhookSecret = values.webhookSecret;
     if (!isEdit) payload.type = type;
     if (type !== 'heartbeat') payload.url = values.url.trim();
     if (type === 'http') {
@@ -295,7 +315,87 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
           'alertWebhookUrl',
           'Webhook URL',
           text('alertWebhookUrl', { placeholder: 'https://hooks.slack.com/...' }),
-          { hint: 'Works with Slack and Discord-style webhooks.' }
+          { hint: 'Called when an incident opens or resolves.' }
+        )}
+        {field(
+          'alertWebhookType',
+          'Webhook format',
+          select('alertWebhookType', [
+            ['generic', 'Generic JSON'],
+            ['slack', 'Slack'],
+            ['discord', 'Discord'],
+            ['teams', 'Microsoft Teams'],
+          ])
+        )}
+        {field(
+          'webhookSecret',
+          'Signing secret',
+          text('webhookSecret', {
+            type: 'password',
+            autoComplete: 'new-password',
+            placeholder: initialValues?.webhookSecretSet
+              ? 'A secret is saved (type to replace)'
+              : 'Optional',
+          }),
+          {
+            hint: 'Adds an X-UptimeGuard-Signature header (HMAC-SHA256) so you can verify requests.',
+          }
+        )}
+        {initialValues?.webhookSecretSet && (
+          <div className="form-row form-row-inline full">
+            <input
+              id="clearSecret"
+              type="checkbox"
+              checked={clearSecret}
+              onChange={(event) => setClearSecret(event.target.checked)}
+            />
+            <label htmlFor="clearSecret">Remove the saved signing secret</label>
+          </div>
+        )}
+
+        <div className="form-section full">Escalation and reminders (optional)</div>
+        {field(
+          'escalationMinutes',
+          'Escalate after (minutes)',
+          text('escalationMinutes', { type: 'number', min: 0 }),
+          {
+            hint: '0 = off. Alerts these contacts if nobody acknowledges the incident in time.',
+          }
+        )}
+        {field(
+          'reminderMinutes',
+          'Remind every',
+          select('reminderMinutes', [
+            [0, 'Never'],
+            [15, '15 minutes'],
+            [30, '30 minutes'],
+            [60, '1 hour'],
+            [240, '4 hours'],
+            [1440, '24 hours'],
+          ]),
+          { hint: 'While the incident is open and not acknowledged.' }
+        )}
+        {field(
+          'escalationEmail',
+          'Escalation email',
+          text('escalationEmail', { type: 'email', placeholder: 'manager@example.com' })
+        )}
+        {field(
+          'escalationWebhookUrl',
+          'Escalation webhook',
+          text('escalationWebhookUrl', { placeholder: 'https://hooks.slack.com/...' })
+        )}
+
+        <div className="form-section full">Reliability goal (optional)</div>
+        {field(
+          'slaTargetPercent',
+          'SLA target (% uptime)',
+          text('slaTargetPercent', {
+            type: 'number',
+            step: '0.01',
+            placeholder: 'e.g. 99.9',
+          }),
+          { hint: 'Reports show if you met it and how much error budget is left.' }
         )}
 
         <div className="form-section full">Options</div>

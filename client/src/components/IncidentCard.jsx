@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { addIncidentNote, addIncidentUpdate, getErrorMessage } from '../api/client';
+import {
+  acknowledgeIncident,
+  addIncidentNote,
+  addIncidentUpdate,
+  getErrorMessage,
+} from '../api/client';
 import { useToast } from '../context/ToastContext';
-import { formatDate, formatDuration } from '../utils/format';
+import { formatDate, formatDuration, formatRelative } from '../utils/format';
 import ErrorMessage from './ErrorMessage';
 import StatusBadge from './StatusBadge';
 
@@ -13,6 +18,7 @@ function IncidentCard({ incident, onUpdated }) {
   const [updateStatus, setUpdateStatus] = useState('investigating');
   const [updateText, setUpdateText] = useState('');
   const [updating, setUpdating] = useState(false);
+  const [acking, setAcking] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -32,6 +38,19 @@ function IncidentCard({ incident, onUpdated }) {
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAcknowledge = async () => {
+    setAcking(true);
+    setError('');
+    try {
+      onUpdated(await acknowledgeIncident(incident._id));
+      toast.success('Incident acknowledged');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setAcking(false);
     }
   };
 
@@ -73,6 +92,25 @@ function IncidentCard({ incident, onUpdated }) {
           ` - resolved ${formatDate(incident.resolvedAt)} (${formatDuration(incident.durationSeconds)})`}
       </div>
       <div className="small">Reason: {incident.reason || '-'}</div>
+      {incident.status === 'OPEN' && (
+        <div className="row" style={{ margin: '8px 0' }}>
+          {incident.acknowledgedAt ? (
+            <span className="badge badge-resolved">
+              Acknowledged by {incident.acknowledgedBy?.name || 'someone'}{' '}
+              {formatRelative(incident.acknowledgedAt)}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={handleAcknowledge}
+              disabled={acking}
+            >
+              {acking ? 'Acknowledging...' : 'Acknowledge'}
+            </button>
+          )}
+        </div>
+      )}
       {incident.notes.length > 0 && (
         <ul className="notes">
           {incident.notes.map((note) => (
