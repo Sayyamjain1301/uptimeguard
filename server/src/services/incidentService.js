@@ -1,5 +1,7 @@
 const Incident = require('../models/Incident');
+const Service = require('../models/Service');
 const ApiError = require('../utils/ApiError');
+const { parsePagination, buildMeta } = require('../utils/pagination');
 
 const isDuplicateKeyError = (err) => err && err.code === 11000;
 
@@ -33,32 +35,59 @@ const resolveIncident = async (service, check) => {
   return incident;
 };
 
-// previousStatus is the service status BEFORE this check was applied.
-const handleCheckResult = async (service, check, previousStatus) => {
-  if (check.status === 'DOWN' && previousStatus !== 'DOWN') {
-    return openIncident(service, check);
+// previousStatus / newStatus are the SERVICE status before and after this check.
+const handleCheckResult = async (
+  service,
+  check,
+  previousStatus,
+  newStatus = check.status
+) => {
+  if (newStatus === 'DOWN' && previousStatus !== 'DOWN') {
+    return { event: 'opened', incident: await openIncident(service, check) };
   }
-  if (check.status === 'UP') {
-    return resolveIncident(service, check);
+  if (newStatus === 'UP') {
+    const incident = await resolveIncident(service, check);
+    return incident ? { event: 'resolved', incident } : null;
   }
   return null;
 };
 
-const listIncidents = ({ status, service }) => {
-  const filter = {};
-  if (status) filter.status = status;
-  if (service) filter.service = service;
-  return Incident.find(filter).sort({ startedAt: -1 }).populate('service', 'name url');
+const ownedServiceIds = (ownerId) => Service.find({ owner: ownerId }).distinct('_id');
+
+const listIncidents = async (ownerId, query) => {
+  const ids = await ownedServiceIds(ownerId);
+  const filter = { service: { $in: ids } };
+  if (query.status) filter.status = query.status;
+  if (query.service) {
+    const allowed = ids.some((id) => String(id) === String(query.service));
+    filter.service = allowed ? query.service : { $in: [] };
+  }
+  const paging = parsePagination(query);
+  const [incidents, total] = await Promise.all([
+    Incident.find(filter)
+      .sort({ startedAt: -1 })
+      .skip(paging.skip)
+      .limit(paging.limit)
+      .populate('service', 'name url'),
+    Incident.countDocuments(filter),
+  ]);
+  return { incidents, meta: buildMeta(paging, total) };
 };
 
-const getIncident = async (id) => {
-  const incident = await Incident.findById(id).populate('service', 'name url');
-  if (!incident) throw new ApiError(404, 'Incident not found');
+const getIncident = async (id, ownerId) => {
+  const incident = await Incident.findById(id).populate('service', 'name url owner');
+  if (
+    !incident ||
+    !incident.service ||
+    String(incident.service.owner) !== String(ownerId)
+  ) {
+    throw new ApiError(404, 'Incident not found');
+  }
   return incident;
 };
 
-const addNote = async (id, text) => {
-  const incident = await getIncident(id);
+const addNote = async (id, ownerId, text) => {
+  const incident = await getIncident(id, ownerId);
   incident.notes.push({ text });
   await incident.save();
   return incident;

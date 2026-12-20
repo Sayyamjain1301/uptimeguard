@@ -1,12 +1,18 @@
 const axios = require('axios');
-const Service = require('../src/models/Service');
 const Check = require('../src/models/Check');
 const { runDueChecks, isDue } = require('../src/jobs/scheduler');
+const { createUser, serviceFactory } = require('./helpers');
 const { startTestDb, clearTestDb, stopTestDb } = require('./testDb');
 
 jest.mock('axios');
 
+let createService;
+
 beforeAll(startTestDb);
+beforeEach(async () => {
+  const { user } = await createUser();
+  createService = serviceFactory(user._id);
+});
 afterEach(async () => {
   jest.resetAllMocks();
   await clearTestDb();
@@ -49,7 +55,7 @@ describe('isDue', () => {
 describe('runDueChecks', () => {
   it('checks only active services that are due', async () => {
     axios.get.mockResolvedValue({ status: 200 });
-    await Service.create([
+    await createService([
       { name: 'Due', url: 'https://due.com', lastCheckedAt: minutesAgo(10) },
       { name: 'Fresh', url: 'https://fresh.com', lastCheckedAt: minutesAgo(1) },
       { name: 'Paused', url: 'https://paused.com', isActive: false },
@@ -62,7 +68,7 @@ describe('runDueChecks', () => {
 
   it('keeps going when one check blows up', async () => {
     axios.get.mockResolvedValue({ status: 200 });
-    await Service.create([
+    await createService([
       { name: 'One', url: 'https://one.com' },
       { name: 'Two', url: 'https://two.com' },
     ]);
@@ -79,7 +85,7 @@ describe('runDueChecks', () => {
     axios.get.mockImplementation(
       () => new Promise((resolve) => (release = () => resolve({ status: 200 })))
     );
-    await Service.create({ name: 'Slow', url: 'https://slow.com' });
+    await createService({ name: 'Slow', url: 'https://slow.com' });
     const first = runDueChecks();
     await new Promise((r) => setTimeout(r, 200));
     expect(await runDueChecks()).toBe(0);
@@ -93,7 +99,7 @@ describe('runDueChecks', () => {
     // invalid/NaN timeout so its own timer never fires), isRunning stays true
     // permanently and every future tick is skipped, not just the current one.
     axios.get.mockImplementation(() => new Promise(() => {}));
-    await Service.create({ name: 'Hung', url: 'https://hung.com' });
+    await createService({ name: 'Hung', url: 'https://hung.com' });
     runDueChecks();
     await new Promise((r) => setTimeout(r, 50));
     const farFuture = Date.now() + 10 * 60 * 1000;

@@ -1,17 +1,24 @@
-const request = require('supertest');
 const axios = require('axios');
-const app = require('../src/app');
 const Service = require('../src/models/Service');
 const Check = require('../src/models/Check');
+const { createUser, serviceFactory, client } = require('./helpers');
 const { startTestDb, clearTestDb, stopTestDb } = require('./testDb');
 
 jest.mock('axios');
 
 let service;
 
+let createService;
+let http;
+
 beforeAll(startTestDb);
 beforeEach(async () => {
-  service = await Service.create({ name: 'API', url: 'https://example.com' });
+  const { user, token } = await createUser();
+  http = client(token);
+  createService = serviceFactory(user._id);
+});
+beforeEach(async () => {
+  service = await createService({ name: 'API', url: 'https://example.com' });
 });
 afterEach(async () => {
   jest.resetAllMocks();
@@ -19,7 +26,7 @@ afterEach(async () => {
 });
 afterAll(stopTestDb);
 
-const runCheck = () => request(app).post(`/api/services/${service._id}/check`);
+const runCheck = () => http.post(`/api/services/${service._id}/check`);
 
 describe('POST /api/services/:id/check', () => {
   it('records an UP check when the status matches', async () => {
@@ -81,7 +88,7 @@ describe('POST /api/services/:id/check', () => {
   });
 
   it('returns 404 for an unknown service', async () => {
-    const res = await request(app).post('/api/services/64b7f0f0f0f0f0f0f0f0f0f0/check');
+    const res = await http.post('/api/services/64b7f0f0f0f0f0f0f0f0f0f0/check');
     expect(res.status).toBe(404);
   });
 });
@@ -96,7 +103,7 @@ describe('GET /api/services/:id/checks', () => {
         checkedAt: new Date(base - i * 1000),
       }))
     );
-    const res = await request(app).get(`/api/services/${service._id}/checks?limit=2`);
+    const res = await http.get(`/api/services/${service._id}/checks?limit=2`);
     expect(res.body.data).toHaveLength(2);
     expect(
       new Date(res.body.data[0].checkedAt) > new Date(res.body.data[1].checkedAt)
@@ -104,14 +111,14 @@ describe('GET /api/services/:id/checks', () => {
   });
 
   it('rejects an invalid limit', async () => {
-    const res = await request(app).get(`/api/services/${service._id}/checks?limit=0`);
+    const res = await http.get(`/api/services/${service._id}/checks?limit=0`);
     expect(res.status).toBe(400);
   });
 });
 
 describe('GET /api/services/:id/uptime', () => {
   it('returns null uptime when there are no checks', async () => {
-    const res = await request(app).get(`/api/services/${service._id}/uptime`);
+    const res = await http.get(`/api/services/${service._id}/uptime`);
     expect(res.body.data).toMatchObject({ totalChecks: 0, uptimePercent: null });
   });
 
@@ -138,7 +145,7 @@ describe('GET /api/services/:id/uptime', () => {
         checkedAt: new Date(now - 48 * 3600 * 1000),
       },
     ]);
-    const res = await request(app).get(`/api/services/${service._id}/uptime?hours=24`);
+    const res = await http.get(`/api/services/${service._id}/uptime?hours=24`);
     expect(res.body.data).toMatchObject({
       totalChecks: 3,
       upChecks: 2,
@@ -148,7 +155,7 @@ describe('GET /api/services/:id/uptime', () => {
   });
 
   it('rejects invalid hours', async () => {
-    const res = await request(app).get(`/api/services/${service._id}/uptime?hours=abc`);
+    const res = await http.get(`/api/services/${service._id}/uptime?hours=abc`);
     expect(res.status).toBe(400);
   });
 });

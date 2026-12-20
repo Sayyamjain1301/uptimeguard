@@ -11,12 +11,8 @@ const serviceSchema = new mongoose.Schema(
       minlength: [2, 'Name must be at least 2 characters'],
       maxlength: [60, 'Name must be at most 60 characters'],
     },
-    url: {
-      type: String,
-      required: [true, 'URL is required'],
-      trim: true,
-      unique: true,
-    },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    url: { type: String, required: [true, 'URL is required'], trim: true },
     intervalMinutes: {
       type: Number,
       enum: {
@@ -34,6 +30,9 @@ const serviceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Each user can monitor a URL once; different users may monitor the same URL.
+serviceSchema.index({ owner: 1, url: 1 }, { unique: true });
 
 const Service = mongoose.model('Service', serviceSchema);
 Service.INTERVALS = INTERVALS;

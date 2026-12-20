@@ -2,17 +2,21 @@ const asyncHandler = require('../utils/asyncHandler');
 const incidentService = require('../services/incidentService');
 
 const listIncidents = asyncHandler(async (req, res) => {
-  const incidents = await incidentService.listIncidents(req.query);
-  res.json({ success: true, data: incidents });
+  const { incidents, meta } = await incidentService.listIncidents(req.userId, req.query);
+  res.json({ success: true, data: incidents, meta });
 });
 
 const getIncident = asyncHandler(async (req, res) => {
-  const incident = await incidentService.getIncident(req.params.id);
+  const incident = await incidentService.getIncident(req.params.id, req.userId);
   res.json({ success: true, data: incident });
 });
 
 const addNote = asyncHandler(async (req, res) => {
-  const incident = await incidentService.addNote(req.params.id, req.body.text);
+  const incident = await incidentService.addNote(
+    req.params.id,
+    req.userId,
+    req.body.text
+  );
   res.status(201).json({ success: true, data: incident });
 });
 

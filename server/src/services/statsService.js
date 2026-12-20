@@ -37,13 +37,14 @@ const getUptime = async (serviceId, hours) => {
   };
 };
 
-const getSummary = async () => {
+const getSummary = async (ownerId) => {
+  const ids = await Service.find({ owner: ownerId }).distinct('_id');
   const [total, up, down, unknown, openIncidents] = await Promise.all([
-    Service.countDocuments(),
-    Service.countDocuments({ currentStatus: 'UP' }),
-    Service.countDocuments({ currentStatus: 'DOWN' }),
-    Service.countDocuments({ currentStatus: 'UNKNOWN' }),
-    Incident.countDocuments({ status: 'OPEN' }),
+    Service.countDocuments({ owner: ownerId }),
+    Service.countDocuments({ owner: ownerId, currentStatus: 'UP' }),
+    Service.countDocuments({ owner: ownerId, currentStatus: 'DOWN' }),
+    Service.countDocuments({ owner: ownerId, currentStatus: 'UNKNOWN' }),
+    Incident.countDocuments({ service: { $in: ids }, status: 'OPEN' }),
   ]);
   return { totalServices: total, up, down, unknown, openIncidents };
 };

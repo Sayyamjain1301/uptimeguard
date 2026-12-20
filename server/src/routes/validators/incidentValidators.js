@@ -1,6 +1,8 @@
 const { body, query } = require('express-validator');
+const { pagination } = require('./paginationValidators');
 
 const listIncidentsQuery = [
+  ...pagination,
   query('status')
     .optional()
     .isIn(['OPEN', 'RESOLVED'])

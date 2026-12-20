@@ -1,5 +1,6 @@
 const { body, query } = require('express-validator');
 const Service = require('../../models/Service');
+const { pagination } = require('./paginationValidators');
 const { isHttpUrl, isPrivateUrl, allowPrivateUrls } = require('../../utils/urlSafety');
 
 const urlRules = (chain) =>
@@ -57,6 +58,7 @@ const serviceBody = (required) => {
 };
 
 const listQuery = [
+  ...pagination,
   query('status')
     .optional()
     .isIn(['UP', 'DOWN', 'UNKNOWN'])

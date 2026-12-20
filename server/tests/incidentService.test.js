@@ -2,15 +2,22 @@ const axios = require('axios');
 const Service = require('../src/models/Service');
 const Incident = require('../src/models/Incident');
 const checkService = require('../src/services/checkService');
+const { createUser, serviceFactory } = require('./helpers');
 const { startTestDb, clearTestDb, stopTestDb } = require('./testDb');
 
 jest.mock('axios');
 
 let service;
 
+let createService;
+
 beforeAll(startTestDb);
 beforeEach(async () => {
-  service = await Service.create({ name: 'API', url: 'https://example.com' });
+  const { user } = await createUser();
+  createService = serviceFactory(user._id);
+});
+beforeEach(async () => {
+  service = await createService({ name: 'API', url: 'https://example.com' });
 });
 afterEach(async () => {
   jest.resetAllMocks();

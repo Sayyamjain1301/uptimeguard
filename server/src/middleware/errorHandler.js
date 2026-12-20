@@ -15,7 +15,8 @@ const normalizeError = (err) => {
     return new ApiError(400, 'Validation failed', errors);
   }
   if (err.code === 11000) {
-    const field = Object.keys(err.keyPattern || {})[0] || 'field';
+    const keys = Object.keys(err.keyPattern || {});
+    const field = keys.find((key) => key !== 'owner') || keys[0] || 'field';
     return new ApiError(409, `A record with this ${field} already exists`, [
       { field, message: 'Must be unique' },
     ]);
