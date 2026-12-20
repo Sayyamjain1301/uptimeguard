@@ -622,9 +622,9 @@ describe('reports and CSV export', () => {
     );
     const [header, line] = res.text.split('\n');
     expect(header).toBe(
-      'Service,Type,Checks,Uptime %,Avg response (ms),Incidents,Downtime (s),Longest outage (s),MTTR (s)'
+      'Service,Type,Checks,Uptime %,Avg response (ms),Incidents,Downtime (s),Longest outage (s),MTTR (s),MTTA (s),SLA target %,Error budget left %'
     );
-    expect(line).toBe('Report API,http,3,66.67,150,2,800,600,400');
+    expect(line).toBe('Report API,http,3,66.67,150,2,800,600,400,,,');
   });
 
   it('exports incidents as CSV within the period', async () => {

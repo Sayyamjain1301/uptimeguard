@@ -51,6 +51,22 @@ const serviceSchema = new mongoose.Schema(
     failureThreshold: { type: Number, min: 1, max: 5, default: 1 },
     consecutiveFailures: { type: Number, default: 0 },
     alertWebhookUrl: { type: String, trim: true, default: '' },
+    // How the webhook payload is shaped, and an optional secret used to sign it.
+    alertWebhookType: {
+      type: String,
+      enum: ['generic', 'slack', 'discord', 'teams'],
+      default: 'generic',
+    },
+    webhookSecret: { type: String, select: false, maxlength: 100 },
+    webhookSecretSet: { type: Boolean, default: false },
+    // If nobody acknowledges an incident within this many minutes, alert the escalation contacts.
+    escalationMinutes: { type: Number, min: 0, max: 240, default: 0 },
+    escalationWebhookUrl: { type: String, trim: true, default: '' },
+    escalationEmail: { type: String, trim: true, lowercase: true, default: '' },
+    // Repeat the alert every N minutes while an incident stays open and unacknowledged (0 = off).
+    reminderMinutes: { type: Number, min: 0, max: 1440, default: 0 },
+    // Uptime goal in percent, used for the error budget in reports.
+    slaTargetPercent: { type: Number, min: 90, max: 100, default: null },
     alertEmail: { type: String, trim: true, lowercase: true, default: '' },
     // Public services appear on the owner's public status page.
     isPublic: { type: Boolean, default: false },
@@ -66,6 +82,14 @@ const serviceSchema = new mongoose.Schema(
 // Each user can monitor a URL once; different users may monitor the same URL.
 serviceSchema.index({ owner: 1, url: 1 }, { unique: true });
 serviceSchema.index({ heartbeatToken: 1 }, { unique: true, sparse: true });
+
+// The signing secret is write-only: it is never included when a service is sent to a client.
+serviceSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    delete ret.webhookSecret;
+    return ret;
+  },
+});
 
 const Service = mongoose.model('Service', serviceSchema);
 Service.INTERVALS = INTERVALS;

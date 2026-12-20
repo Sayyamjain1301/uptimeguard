@@ -6,6 +6,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const crypto = require('crypto');
 const { validateTarget } = require('../utils/targets');
 const maintenanceService = require('../services/maintenanceService');
+const notificationService = require('../services/notificationService');
+const auditService = require('../services/auditService');
 const { parsePagination, buildMeta } = require('../utils/pagination');
 
 const ALLOWED_FIELDS = [
@@ -24,6 +26,13 @@ const ALLOWED_FIELDS = [
   'isActive',
   'failureThreshold',
   'alertWebhookUrl',
+  'alertWebhookType',
+  'webhookSecret',
+  'escalationMinutes',
+  'escalationWebhookUrl',
+  'escalationEmail',
+  'reminderMinutes',
+  'slaTargetPercent',
   'alertEmail',
   'isPublic',
 ];
@@ -41,6 +50,9 @@ const fieldError = (field, message) =>
 const assertConsistent = (type, data) => {
   const targetError = validateTarget(type, data.url);
   if (targetError) throw fieldError('url', targetError);
+  if (data.escalationMinutes > 0 && !data.escalationWebhookUrl && !data.escalationEmail) {
+    throw fieldError('escalationMinutes', 'Add an escalation webhook or email first');
+  }
   if (data.keywordMode && !data.keyword)
     throw fieldError('keyword', 'Enter the keyword to look for');
   if (data.keywordMode && data.method === 'HEAD') {
@@ -91,8 +103,16 @@ const createService = asyncHandler(async (req, res) => {
     data.heartbeatToken = crypto.randomBytes(16).toString('hex');
     data.url = `heartbeat://${data.heartbeatToken}`;
   }
+  data.webhookSecretSet = Boolean(data.webhookSecret);
   const service = await Service.create({ ...data, type, owner: req.userId });
+  auditService.record(req.userId, 'service.created', service.name, req.ip);
   res.status(201).json({ success: true, data: service });
+});
+
+const testAlert = asyncHandler(async (req, res) => {
+  const service = await findServiceOrFail(req.params.id, req.userId);
+  const results = await notificationService.sendTest(service);
+  res.json({ success: true, data: results });
 });
 
 const listTags = asyncHandler(async (req, res) => {
@@ -111,8 +131,10 @@ const updateService = asyncHandler(async (req, res) => {
   const data = pickAllowed(req.body);
   if (service.type === 'heartbeat') delete data.url; // its address cannot change
   assertConsistent(service.type, { ...service.toObject(), ...data });
+  if (data.webhookSecret !== undefined) data.webhookSecretSet = data.webhookSecret !== '';
   service.set(data);
   await service.save();
+  auditService.record(req.userId, 'service.updated', service.name, req.ip);
   res.json({ success: true, data: service });
 });
 
@@ -123,6 +145,7 @@ const deleteService = asyncHandler(async (req, res) => {
     Incident.deleteMany({ service: service._id }),
   ]);
   await service.deleteOne();
+  auditService.record(req.userId, 'service.deleted', service.name, req.ip);
   res.json({ success: true, data: { id: service._id } });
 });
 
@@ -130,6 +153,7 @@ module.exports = {
   listServices,
   createService,
   listTags,
+  testAlert,
   getService,
   updateService,
   deleteService,

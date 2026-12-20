@@ -1,5 +1,7 @@
+const crypto = require('crypto');
 const axios = require('axios');
 const nodemailer = require('nodemailer');
+const Service = require('../models/Service');
 const logger = require('../utils/logger');
 const { isPrivateUrl, allowPrivateUrls } = require('../utils/urlSafety');
 
@@ -9,12 +11,35 @@ const formatDuration = (seconds) => {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 };
 
-const buildMessage = (service, event, incident) =>
-  event === 'opened'
-    ? `🔴 ${service.name} is DOWN: ${incident.reason}`
-    : `✅ ${service.name} is back UP after ${formatDuration(incident.durationSeconds || 0)}`;
+const minutesSince = (date) =>
+  Math.max(0, Math.round((Date.now() - new Date(date).getTime()) / 60000));
 
-// "text" makes the webhook work with Slack and Discord-style incoming webhooks as well.
+// Events: opened, resolved, escalated, reminder, test
+const buildMessage = (service, event, incident) => {
+  switch (event) {
+    case 'opened':
+      return `🔴 ${service.name} is DOWN: ${incident.reason}`;
+    case 'resolved':
+      return `✅ ${service.name} is back UP after ${formatDuration(incident.durationSeconds || 0)}`;
+    case 'escalated':
+      return `🚨 ${service.name} has been down for ${minutesSince(incident.startedAt)} min and nobody acknowledged it: ${incident.reason}`;
+    case 'reminder':
+      return `⏰ Reminder: ${service.name} is still DOWN (${minutesSince(incident.startedAt)} min): ${incident.reason}`;
+    default:
+      return `🔔 Test alert from UptimeGuard for ${service.name}`;
+  }
+};
+
+const COLORS = {
+  opened: 0xdc2626,
+  escalated: 0xdc2626,
+  reminder: 0xd97706,
+  resolved: 0x16a34a,
+  test: 0x4f46e5,
+};
+const hex = (event) => `#${COLORS[event].toString(16).padStart(6, '0')}`;
+
+// The generic payload carries everything; other formats are shaped for each chat tool.
 const buildPayload = (service, event, incident) => ({
   event: `incident.${event}`,
   text: buildMessage(service, event, incident),
@@ -29,18 +54,60 @@ const buildPayload = (service, event, incident) => ({
   },
 });
 
-const sendWebhook = async (service, payload) => {
-  const url = service.alertWebhookUrl;
-  if (!url) return;
+const shapePayload = (type, service, event, incident) => {
+  const payload = buildPayload(service, event, incident);
+  const detail = `Service: ${service.name}\nStarted: ${new Date(incident.startedAt).toISOString()}`;
+  switch (type) {
+    case 'slack':
+      return { text: payload.text, attachments: [{ color: hex(event), text: detail }] };
+    case 'discord':
+      return {
+        content: payload.text,
+        embeds: [{ title: service.name, description: detail, color: COLORS[event] }],
+      };
+    case 'teams':
+      return {
+        '@type': 'MessageCard',
+        '@context': 'https://schema.org/extensions',
+        summary: payload.text,
+        themeColor: hex(event).slice(1),
+        title: payload.text,
+        text: detail.replace(/\n/g, '  \n'),
+      };
+    default:
+      return payload;
+  }
+};
+
+const readSecret = async (service) => {
+  if (!service.webhookSecretSet) return '';
+  const withSecret = await Service.findById(service._id).select('+webhookSecret');
+  return (withSecret && withSecret.webhookSecret) || '';
+};
+
+const sendWebhook = async (url, service, event, incident) => {
   // Re-check at send time: the saved URL could have been stored before a rule change.
   if (!allowPrivateUrls() && isPrivateUrl(url)) {
     throw new Error('Webhook points to a private address, not sent');
   }
-  await axios.post(url, payload, { timeout: 5000 });
+  const body = JSON.stringify(
+    shapePayload(service.alertWebhookType, service, event, incident)
+  );
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-UptimeGuard-Event': `incident.${event}`,
+  };
+  const secret = await readSecret(service);
+  if (secret) {
+    // The receiver can recompute this HMAC to prove the request came from us and was not changed.
+    headers['X-UptimeGuard-Signature'] =
+      `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
+  }
+  await axios.post(url, body, { timeout: 5000, headers });
 };
 
-const sendEmail = async (service, payload) => {
-  if (!service.alertEmail || !process.env.SMTP_HOST) return;
+const sendEmail = async (to, service, event, incident) => {
+  const text = buildMessage(service, event, incident);
   const transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
@@ -51,24 +118,60 @@ const sendEmail = async (service, payload) => {
   });
   await transport.sendMail({
     from: process.env.SMTP_FROM || 'UptimeGuard <alerts@uptimeguard.local>',
-    to: service.alertEmail,
-    subject: payload.text,
-    text: `${payload.text}\n\nService: ${service.name} (${service.url})\nStarted: ${payload.incident.startedAt}`,
+    to,
+    subject: text,
+    text: `${text}\n\nService: ${service.name} (${service.url})\nStarted: ${new Date(incident.startedAt).toISOString()}`,
   });
 };
 
-// Never throws: a broken webhook or mail server must not break the health check.
+// Escalations go to the escalation contacts, everything else to the normal alert contacts.
+const targetsFor = (service, event) =>
+  event === 'escalated'
+    ? { webhook: service.escalationWebhookUrl, email: service.escalationEmail }
+    : { webhook: service.alertWebhookUrl, email: service.alertEmail };
+
+// Never throws: a broken webhook or mail server must not break monitoring.
+// Returns one result per channel so the "test alert" button can show what happened.
 const notifyIncident = async (service, event, incident) => {
-  const payload = buildPayload(service, event, incident);
-  const results = await Promise.allSettled([
-    sendWebhook(service, payload),
-    sendEmail(service, payload),
-  ]);
-  results
-    .filter((result) => result.status === 'rejected')
-    .forEach((result) =>
-      logger.error(`Alert failed for ${service.name}: ${result.reason.message}`)
-    );
+  const targets = targetsFor(service, event);
+  const smtpOn = Boolean(process.env.SMTP_HOST);
+  const jobs = [
+    {
+      channel: 'webhook',
+      skip: !targets.webhook && 'No webhook URL set',
+      run: () => sendWebhook(targets.webhook, service, event, incident),
+    },
+    {
+      channel: 'email',
+      skip:
+        (!targets.email && 'No alert email set') ||
+        (!smtpOn && 'Email is not enabled on this server (SMTP_HOST)'),
+      run: () => sendEmail(targets.email, service, event, incident),
+    },
+  ];
+  return Promise.all(
+    jobs.map(async (job) => {
+      if (job.skip)
+        return { channel: job.channel, ok: false, skipped: true, message: job.skip };
+      try {
+        await job.run();
+        return { channel: job.channel, ok: true, message: 'Sent' };
+      } catch (err) {
+        logger.error(`Alert failed for ${service.name}: ${err.message}`);
+        return { channel: job.channel, ok: false, message: err.message };
+      }
+    })
+  );
 };
 
-module.exports = { notifyIncident, buildPayload };
+const sendTest = (service) =>
+  notifyIncident(service, 'test', {
+    _id: 'test',
+    status: 'OPEN',
+    startedAt: new Date(),
+    resolvedAt: null,
+    durationSeconds: null,
+    reason: 'This is a test alert',
+  });
+
+module.exports = { notifyIncident, sendTest, buildPayload, shapePayload, buildMessage };

@@ -18,6 +18,9 @@ const SERVICE_COLUMNS = [
   { key: 'downtimeSeconds', label: 'Downtime (s)' },
   { key: 'longestOutageSeconds', label: 'Longest outage (s)' },
   { key: 'mttrSeconds', label: 'MTTR (s)' },
+  { key: 'mttaSeconds', label: 'MTTA (s)' },
+  { key: 'slaTargetPercent', label: 'SLA target %' },
+  { key: 'errorBudgetRemainingPercent', label: 'Error budget left %' },
 ];
 
 const INCIDENT_COLUMNS = [

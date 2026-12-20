@@ -4,6 +4,7 @@ const Incident = require('../models/Incident');
 const MaintenanceWindow = require('../models/MaintenanceWindow');
 const ApiError = require('../utils/ApiError');
 const statsService = require('./statsService');
+const subscriberService = require('./subscriberService');
 
 const DAYS = 90;
 const UPCOMING_MAINTENANCE_DAYS = 14;
@@ -52,7 +53,9 @@ const getStatusPage = async (slug) => {
     window.services.some((id) => String(id) === String(service._id));
 
   return {
-    name: user.name,
+    name: user.statusTitle || user.name,
+    description: user.statusDescription,
+    subscriptionsEnabled: subscriberService.smtpEnabled(),
     overallStatus: overallStatus(services),
     updatedAt: new Date(),
     services: services.map((service, index) => {

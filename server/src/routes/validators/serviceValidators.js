@@ -119,6 +119,44 @@ const serviceBody = (required) => {
       .optional({ values: 'falsy' })
       .isEmail()
       .withMessage('Alert email must be a valid email'),
+    body('alertWebhookType')
+      .optional()
+      .isIn(['generic', 'slack', 'discord', 'teams'])
+      .withMessage('Webhook format must be generic, slack, discord or teams'),
+    body('webhookSecret')
+      .optional()
+      .isString()
+      .isLength({ max: 100 })
+      .withMessage('Signing secret must be at most 100 characters'),
+    body('escalationMinutes')
+      .optional()
+      .isInt({ min: 0, max: 240 })
+      .withMessage('Escalation must be 0 (off) to 240 minutes')
+      .bail()
+      .toInt(),
+    body('reminderMinutes')
+      .optional()
+      .custom(
+        (value) => value === 0 || (Number.isInteger(value) && value >= 5 && value <= 1440)
+      )
+      .withMessage('Reminders must be off (0) or every 5 to 1440 minutes'),
+    body('slaTargetPercent')
+      .optional({ values: 'null' })
+      .isFloat({ min: 90, max: 100 })
+      .withMessage('SLA target must be between 90 and 100 percent')
+      .bail()
+      .toFloat(),
+    body('escalationEmail')
+      .optional({ values: 'falsy' })
+      .isEmail()
+      .withMessage('Escalation email must be a valid email'),
+    body('escalationWebhookUrl')
+      .optional({ values: 'falsy' })
+      .custom((value) => isHttpUrl(value))
+      .withMessage('Webhook must be a valid http or https URL')
+      .bail()
+      .custom((value) => allowPrivateUrls() || !isPrivateUrl(value))
+      .withMessage('Private, localhost and link-local addresses are not allowed'),
     body('alertWebhookUrl')
       .optional({ values: 'falsy' })
       .custom((value) => isHttpUrl(value))

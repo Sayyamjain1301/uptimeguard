@@ -72,6 +72,25 @@ const getDailyUptime = async (serviceId, days) => {
   });
 };
 
+// SLA = the uptime goal. The error budget is how much downtime the goal allows;
+// "remaining" shows how much of that allowance is still unused (0 = used up).
+const slaFigures = (target, uptime) => {
+  if (target === null || target === undefined) {
+    return { slaTargetPercent: null, slaMet: null, errorBudgetRemainingPercent: null };
+  }
+  if (uptime === null)
+    return { slaTargetPercent: target, slaMet: null, errorBudgetRemainingPercent: null };
+  const allowed = 100 - target;
+  const used = 100 - uptime;
+  const remaining =
+    allowed === 0 ? (used === 0 ? 100 : 0) : Math.max(0, 1 - used / allowed) * 100;
+  return {
+    slaTargetPercent: target,
+    slaMet: uptime >= target,
+    errorBudgetRemainingPercent: Math.round(remaining * 10) / 10,
+  };
+};
+
 // Per-service report for a period: uptime, incidents, downtime and MTTR (mean time to recover).
 const getReport = async (ownerId, days) => {
   const services = await Service.find({ owner: ownerId }).sort({ name: 1 });
@@ -105,6 +124,14 @@ const getReport = async (ownerId, days) => {
             ],
           },
           durationSeconds: 1,
+          // Seconds until someone acknowledged the incident (null if nobody did).
+          ackSeconds: {
+            $cond: [
+              { $ifNull: ['$acknowledgedAt', false] },
+              { $divide: [{ $subtract: ['$acknowledgedAt', '$startedAt'] }, 1000] },
+              null,
+            ],
+          },
         },
       },
       {
@@ -115,6 +142,8 @@ const getReport = async (ownerId, days) => {
           longestSeconds: { $max: '$seconds' },
           resolvedCount: { $sum: { $cond: ['$resolved', 1, 0] } },
           resolvedSeconds: { $sum: { $cond: ['$resolved', '$durationSeconds', 0] } },
+          ackCount: { $sum: { $cond: [{ $ne: ['$ackSeconds', null] }, 1, 0] } },
+          ackSeconds: { $sum: { $ifNull: ['$ackSeconds', 0] } },
         },
       },
     ]),
@@ -137,6 +166,8 @@ const getReport = async (ownerId, days) => {
       longestOutageSeconds: i ? Math.round(i.longestSeconds) : 0,
       mttrSeconds:
         i && i.resolvedCount ? Math.round(i.resolvedSeconds / i.resolvedCount) : null,
+      mttaSeconds: i && i.ackCount ? Math.round(i.ackSeconds / i.ackCount) : null,
+      ...slaFigures(service.slaTargetPercent, c ? round2((c.up / c.total) * 100) : null),
     };
   });
 
@@ -144,6 +175,8 @@ const getReport = async (ownerId, days) => {
   const upChecks = checkRows.reduce((sum, row) => sum + row.up, 0);
   const resolvedCount = incidentRows.reduce((sum, row) => sum + row.resolvedCount, 0);
   const resolvedSeconds = incidentRows.reduce((sum, row) => sum + row.resolvedSeconds, 0);
+  const ackCount = incidentRows.reduce((sum, row) => sum + row.ackCount, 0);
+  const ackSeconds = incidentRows.reduce((sum, row) => sum + row.ackSeconds, 0);
   return {
     days,
     totals: {
@@ -153,6 +186,7 @@ const getReport = async (ownerId, days) => {
       incidents: rows.reduce((sum, row) => sum + row.incidents, 0),
       downtimeSeconds: rows.reduce((sum, row) => sum + row.downtimeSeconds, 0),
       mttrSeconds: resolvedCount ? Math.round(resolvedSeconds / resolvedCount) : null,
+      mttaSeconds: ackCount ? Math.round(ackSeconds / ackCount) : null,
     },
     services: rows,
   };

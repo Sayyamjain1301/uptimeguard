@@ -27,4 +27,14 @@ const apiLimiter = rateLimit({
   message,
 });
 
-module.exports = { authLimiter, apiLimiter };
+// Public subscribe form: stops people from using us to spam someone's inbox.
+const subscribeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: isTest,
+  message,
+});
+
+module.exports = { authLimiter, apiLimiter, subscribeLimiter };

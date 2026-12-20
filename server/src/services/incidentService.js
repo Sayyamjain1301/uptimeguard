@@ -68,14 +68,17 @@ const listIncidents = async (ownerId, query) => {
       .sort({ startedAt: -1 })
       .skip(paging.skip)
       .limit(paging.limit)
-      .populate('service', 'name url'),
+      .populate('service', 'name url')
+      .populate('acknowledgedBy', 'name'),
     Incident.countDocuments(filter),
   ]);
   return { incidents, meta: buildMeta(paging, total) };
 };
 
 const getIncident = async (id, ownerId) => {
-  const incident = await Incident.findById(id).populate('service', 'name url owner');
+  const incident = await Incident.findById(id)
+    .populate('service', 'name url owner isPublic')
+    .populate('acknowledgedBy', 'name');
   if (
     !incident ||
     !incident.service ||
@@ -100,4 +103,24 @@ const addUpdate = async (id, ownerId, { status, message }) => {
   return incident;
 };
 
-module.exports = { handleCheckResult, listIncidents, getIncident, addNote, addUpdate };
+// "I am looking at it": stops escalation and reminders and records who reacted and how fast.
+const acknowledge = async (id, ownerId, userId) => {
+  const incident = await getIncident(id, ownerId);
+  if (incident.status !== 'OPEN')
+    throw new ApiError(409, 'This incident is already resolved');
+  if (incident.acknowledgedAt)
+    throw new ApiError(409, 'This incident is already acknowledged');
+  incident.acknowledgedAt = new Date();
+  incident.acknowledgedBy = userId;
+  await incident.save();
+  return getIncident(id, ownerId);
+};
+
+module.exports = {
+  handleCheckResult,
+  listIncidents,
+  getIncident,
+  addNote,
+  addUpdate,
+  acknowledge,
+};

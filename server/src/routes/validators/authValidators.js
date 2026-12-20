@@ -33,4 +33,42 @@ const loginBody = [
   body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
-module.exports = { registerBody, loginBody };
+const profileBody = [
+  body('name')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 60 })
+    .withMessage('Name must be 2-60 characters'),
+  body('statusTitle')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 80 })
+    .withMessage('Status page title must be at most 80 characters'),
+  body('statusDescription')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 300 })
+    .withMessage('Description must be at most 300 characters'),
+];
+
+const passwordBody = [
+  body('currentPassword')
+    .isString()
+    .notEmpty()
+    .withMessage('Enter your current password'),
+  body('newPassword')
+    .isString()
+    .withMessage('New password is required')
+    .bail()
+    .isLength({ min: 8, max: 72 })
+    .withMessage('Password must be 8-72 characters'),
+];
+
+const deleteBody = [
+  body('password').isString().notEmpty().withMessage('Enter your password'),
+];
+
+module.exports = { registerBody, loginBody, profileBody, passwordBody, deleteBody };

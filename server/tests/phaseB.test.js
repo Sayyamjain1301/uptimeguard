@@ -96,7 +96,8 @@ describe('alerts', () => {
     const service = await makeAlerting();
     await checkWith(service, 500);
     expect(axios.post).toHaveBeenCalledTimes(1);
-    const [url, payload] = axios.post.mock.calls[0];
+    const [url, body] = axios.post.mock.calls[0];
+    const payload = JSON.parse(body);
     expect(url).toBe('https://hooks.example.com/abc');
     expect(payload).toMatchObject({
       event: 'incident.opened',
@@ -107,8 +108,9 @@ describe('alerts', () => {
 
     await checkWith(service, 200);
     expect(axios.post).toHaveBeenCalledTimes(2);
-    expect(axios.post.mock.calls[1][1]).toMatchObject({ event: 'incident.resolved' });
-    expect(axios.post.mock.calls[1][1].text).toMatch(/back UP/);
+    const resolved = JSON.parse(axios.post.mock.calls[1][1]);
+    expect(resolved).toMatchObject({ event: 'incident.resolved' });
+    expect(resolved.text).toMatch(/back UP/);
   });
 
   it('does not alert on repeated DOWN checks or normal UP checks', async () => {

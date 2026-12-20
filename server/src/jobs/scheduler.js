@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const Service = require('../models/Service');
 const checkService = require('../services/checkService');
 const heartbeatService = require('../services/heartbeatService');
+const { runIncidentJobs } = require('./incidentJobs');
 const logger = require('../utils/logger');
 
 const MAX_CONCURRENT_CHECKS = 10;
@@ -52,7 +53,10 @@ const runDueChecks = async (now = Date.now()) => {
 };
 
 const startScheduler = () => {
-  const task = cron.schedule('* * * * *', () => runDueChecks());
+  const task = cron.schedule('* * * * *', async () => {
+    await runDueChecks();
+    await runIncidentJobs();
+  });
   logger.info('Scheduler started (every minute)');
   return task;
 };

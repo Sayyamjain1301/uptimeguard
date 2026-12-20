@@ -3,6 +3,7 @@ const Check = require('../models/Check');
 const Service = require('../models/Service');
 const incidentService = require('./incidentService');
 const notificationService = require('./notificationService');
+const subscriberService = require('./subscriberService');
 const maintenanceService = require('./maintenanceService');
 const heartbeatService = require('./heartbeatService');
 const sslService = require('./sslService');
@@ -141,6 +142,9 @@ const recordResult = async (service, result) => {
       await notificationService
         .notifyIncident(updated, outcome.event, outcome.incident)
         .catch((err) => logger.error(`Notification error: ${err.message}`));
+      await subscriberService
+        .notifyIncident(updated, outcome.event, outcome.incident)
+        .catch((err) => logger.error(`Subscriber notification error: ${err.message}`));
     }
   }
   return { check, service: updated };

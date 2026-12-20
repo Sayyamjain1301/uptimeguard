@@ -14,6 +14,7 @@ router.post('/', validators.createService, validate, controller.createService);
 router.get('/:id', idParam, validate, controller.getService);
 router.put('/:id', idParam, validators.updateService, validate, controller.updateService);
 router.delete('/:id', idParam, validate, controller.deleteService);
+router.post('/:id/test-alert', idParam, validate, controller.testAlert);
 router.post('/:id/check', idParam, validate, checkController.runCheck);
 router.get(
   '/:id/checks',

@@ -1,6 +1,13 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Service = require('../models/Service');
+const Check = require('../models/Check');
+const Incident = require('../models/Incident');
+const MaintenanceWindow = require('../models/MaintenanceWindow');
+const ApiKey = require('../models/ApiKey');
+const Subscriber = require('../models/Subscriber');
+const AuditLog = require('../models/AuditLog');
 const ApiError = require('../utils/ApiError');
 
 const SALT_ROUNDS = 10;
@@ -15,6 +22,8 @@ const toPublicUser = (user) => ({
   name: user.name,
   email: user.email,
   statusSlug: user.statusSlug,
+  statusTitle: user.statusTitle,
+  statusDescription: user.statusDescription,
 });
 
 const register = async ({ name, email, password }) => {
@@ -43,4 +52,58 @@ const getUser = async (id) => {
   return toPublicUser(user);
 };
 
-module.exports = { register, login, getUser, signToken };
+const updateProfile = async (userId, { name, statusTitle, statusDescription }) => {
+  const user = await User.findById(userId);
+  if (!user) throw new ApiError(401, 'Account no longer exists');
+  if (name !== undefined) user.name = name;
+  if (statusTitle !== undefined) user.statusTitle = statusTitle;
+  if (statusDescription !== undefined) user.statusDescription = statusDescription;
+  await user.save();
+  return toPublicUser(user);
+};
+
+const checkPassword = async (userId, password) => {
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user) throw new ApiError(401, 'Account no longer exists');
+  if (!(await bcrypt.compare(password, user.passwordHash))) {
+    throw new ApiError(400, 'Validation failed', [
+      { field: 'password', message: 'Wrong password' },
+    ]);
+  }
+  return user;
+};
+
+// Old tokens stop working (see requireJwt); the caller gets a fresh one.
+const changePassword = async (userId, { currentPassword, newPassword }) => {
+  const user = await checkPassword(userId, currentPassword);
+  user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  user.passwordChangedAt = new Date();
+  await user.save();
+  return { user: toPublicUser(user), token: signToken(user._id) };
+};
+
+// Permanently removes the account and everything that belongs to it.
+const deleteAccount = async (userId, password) => {
+  const user = await checkPassword(userId, password);
+  const serviceIds = await Service.find({ owner: user._id }).distinct('_id');
+  await Promise.all([
+    Check.deleteMany({ service: { $in: serviceIds } }),
+    Incident.deleteMany({ service: { $in: serviceIds } }),
+    Service.deleteMany({ owner: user._id }),
+    MaintenanceWindow.deleteMany({ owner: user._id }),
+    ApiKey.deleteMany({ owner: user._id }),
+    Subscriber.deleteMany({ owner: user._id }),
+    AuditLog.deleteMany({ owner: user._id }),
+  ]);
+  await user.deleteOne();
+};
+
+module.exports = {
+  register,
+  login,
+  getUser,
+  signToken,
+  updateProfile,
+  changePassword,
+  deleteAccount,
+};
