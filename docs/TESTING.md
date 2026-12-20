@@ -2,9 +2,9 @@
 
 ## Automated
 ```
-cd server && npm test            # Jest + Supertest + mongodb-memory-server (176 tests)
+cd server && npm test            # Jest + Supertest + mongodb-memory-server (228 tests)
 cd server && npm run test:coverage
-cd client && npm test            # Vitest + React Testing Library (56 tests)
+cd client && npm test            # Vitest + React Testing Library (74 tests)
 ```
 The first backend run downloads a MongoDB binary (about 70 MB) and caches it. CI runs lint, tests and the build on every push.
 
@@ -43,6 +43,20 @@ Start the stack (`docker compose up --build`, or run server and client locally) 
 - [ ] Add a note. It appears and a toast confirms it.
 - [ ] Fix the URL (set expected status to match). Check again. The incident becomes Resolved with a duration.
 - [ ] Filters All / Open / Resolved work. Pagination shows when there are more than 10.
+
+**New monitor types and options**
+- [ ] Add a monitor of type TCP with `tcp://github.com:443`. Check it. Status Up with a response time. A closed port (for example `tcp://example.com:81`, timeout 3) goes Down.
+- [ ] `tcp://127.0.0.1:22` is rejected as a private address.
+- [ ] Add an HTTP monitor with "Response body must contain" a word that is on the page: Up. With a word that is not on the page: Down with a "Keyword ... not found" error.
+- [ ] Add headers (`X-Env: demo`) and tags (`prod, web`). The tags show as chips and appear in the tag filter.
+- [ ] Set "Slow if slower than" to 50 ms on a normal site. After a check the row shows a Slow badge and no incident opens.
+- [ ] Add a Heartbeat monitor. Open it, copy the ping address and run `curl -fsS <address>`. Reload: status Up. Stop pinging and wait interval + 1 minute: status Down and an incident opens.
+
+**Maintenance, updates, reports and keys**
+- [ ] Schedule a window that started 5 minutes ago for one service. It shows a Maintenance badge, "Check now" says it was skipped, and no incident opens while it is active.
+- [ ] On an open incident, post a public update. It appears on the public status page; a private note does not.
+- [ ] Reports: switch 7 / 30 / 90 days and download both CSV files. Open one in a spreadsheet.
+- [ ] API keys: create a key, copy it, run `curl <api>/services -H "X-API-Key: <key>"` (200). Revoke it and repeat (401). The key cannot list or create keys.
 
 **Alerts** (use a free webhook inspector URL, or a local receiver with `ALLOW_PRIVATE_URLS=true`)
 - [ ] Set a webhook on a service. When an incident opens and when it resolves, a POST arrives with `incident.opened` / `incident.resolved`.

@@ -16,6 +16,11 @@ email, and shows everything on a dashboard and on a shareable public status page
 ## 2. Features
 
 **Monitoring**
+- **Three monitor types:** website/API (HTTP), **TCP port**, and **heartbeat** (your cron job pings a secret URL; no ping in time means down).
+- **Keyword check:** the response body must contain (or must not contain) a word.
+- **Custom requests:** method (GET, HEAD, POST), up to 5 headers (for example `Authorization`) and a body.
+- **Slow response flag:** warns when a healthy response is slower than your limit, without opening an incident.
+- **Tags** to group services and filter the dashboard.
 - Services CRUD with check interval (1 to 60 min), expected status code, timeout and pause/resume.
 - Background scheduler (`node-cron`) plus a manual "Check now" button.
 - **Failure threshold:** mark a service DOWN only after N failed checks in a row, to avoid false alarms.
@@ -23,7 +28,9 @@ email, and shows everything on a dashboard and on a shareable public status page
 
 **Incidents and alerts**
 - UP to DOWN opens exactly one incident, DOWN to UP resolves it and stores the duration.
-- Notes on every incident (cause and fix).
+- Notes on every incident (private: cause and fix).
+- **Public incident updates** (investigating, identified, monitoring, resolved) shown on the status page.
+- **Maintenance windows:** planned work pauses checks, incidents and alerts for the chosen services, and the status page shows a notice.
 - **Alerts** on open and resolve: webhook (works with Slack and Discord-style webhooks) and email (SMTP).
 
 **Dashboard and status page**
@@ -31,6 +38,10 @@ email, and shows everything on a dashboard and on a shareable public status page
 - Service detail: 90-day uptime bar, response time chart, incidents, check history, edit and delete.
 - **Public status page** at `/status/<your-id>`: overall status, 90-day uptime per service and recent
   incidents, with no login. It never shows URLs, notes or emails. You choose which services appear.
+
+**Reports and automation**
+- **Reports** page: uptime, incident count, downtime, longest outage and **MTTR** per service for 7, 30 or 90 days, with **CSV export** (protected against spreadsheet formula injection).
+- **API keys** for scripts and CI (`X-API-Key` header). Only a hash is stored and the key is shown once.
 
 **Accounts and security**
 - Register and login with JWT. Every user only sees their own services, incidents and data.
@@ -55,7 +66,7 @@ alert is sent -> add a note -> it recovers -> the incident resolves with its dur
 | Area | Tools |
 |---|---|
 | Frontend | React 18, Vite, React Router, Axios, Recharts, lucide-react (plain CSS design system) |
-| Backend | Node.js 20, Express 4, express-validator, jsonwebtoken, bcryptjs, helmet, cors, express-rate-limit, morgan, node-cron, axios, nodemailer, swagger-ui-express |
+| Backend | Node.js 20, net/tls (TCP and certificate checks), Express 4, express-validator, jsonwebtoken, bcryptjs, helmet, cors, express-rate-limit, morgan, node-cron, axios, nodemailer, swagger-ui-express |
 | Database | MongoDB 7 with Mongoose 8 |
 | Testing | Jest, Supertest, mongodb-memory-server, Vitest, React Testing Library |
 | Quality | ESLint, Prettier |
@@ -189,6 +200,18 @@ Open the app, click **Create an account**, then **Add service**.
 |---|---|
 | ![Edit service](docs/screenshots/edit-service.png) | ![Confirm delete](docs/screenshots/confirm-delete.png) |
 
+| Monitors: TCP, keyword, heartbeat, tags | Heartbeat ping address |
+|---|---|
+| ![Monitors](docs/screenshots/dashboard-monitors.png) | ![Heartbeat](docs/screenshots/heartbeat.png) |
+
+| Maintenance windows | Reports |
+|---|---|
+| ![Maintenance](docs/screenshots/maintenance.png) | ![Reports](docs/screenshots/reports.png) |
+
+| API keys | |
+|---|---|
+| ![API keys](docs/screenshots/api-keys.png) | |
+
 | Login | Mobile |
 |---|---|
 | ![Login](docs/screenshots/login.png) | ![Mobile](docs/screenshots/dashboard-mobile.png) |
@@ -199,8 +222,8 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 176 tests (Jest, Supertest, in-memory MongoDB), about 94% statement coverage.
-- Frontend: 56 tests (Vitest, React Testing Library).
+- Backend: 228 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Frontend: 74 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.
@@ -209,7 +232,7 @@ Backend tests cover: validation of every field, auth (register, login, expired, 
 data isolation between users, the checker (UP, wrong status, timeout, network error), failure threshold,
 incident lifecycle and duplicate protection, alerts (webhook, email, failures, private addresses), SSL expiry,
 daily uptime, public page privacy, pagination, scheduler behaviour, error middleware,
-index migration and the API docs.
+index migration, the API docs, keyword/TCP/heartbeat monitors, custom requests, tags, maintenance windows, public updates, reports and CSV safety, and API keys.
 
 Bugs found and fixed during development are in [docs/DEV_LOG.md](docs/DEV_LOG.md).
 
@@ -234,7 +257,8 @@ Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 - No password reset, email verification or "log out everywhere" (tokens last 7 days).
 - SSRF protection checks the hostname only, not the resolved IP, so DNS rebinding is not covered. Redirects are followed (max 5) without re-checking the target.
 - Alerts are sent on incident open and resolve only (no reminders, escalation, quiet hours or Slack-native formatting beyond `text`).
-- Checks run from one location (no multi-region confirmation).
+- Checks run from one location (no multi-region confirmation). No ICMP ping monitor (needs raw sockets).
+- Request headers are stored as plain text in the database (they can contain tokens). Use a dedicated read-only token.
 - The scheduler runs inside the API process, so running several API instances would check each service several times. A hung check also keeps the scheduler's `isRunning` lock (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.
 - Uptime bars are per UTC day.
 - The dashboard refreshes by polling every 30 s instead of live updates.

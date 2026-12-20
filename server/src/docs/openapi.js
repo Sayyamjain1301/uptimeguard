@@ -35,6 +35,10 @@ const openapi = {
     { name: 'Incidents' },
     { name: 'Dashboard' },
     { name: 'Public' },
+    { name: 'Maintenance' },
+    { name: 'Reports' },
+    { name: 'API keys' },
+    { name: 'Heartbeat' },
   ],
   components: {
     securitySchemes: {
@@ -86,6 +90,32 @@ const openapi = {
           alertWebhookUrl: { type: 'string' },
           alertEmail: { type: 'string' },
           isPublic: { type: 'boolean', default: false },
+          type: {
+            type: 'string',
+            enum: ['http', 'tcp', 'heartbeat'],
+            default: 'http',
+            description:
+              'Cannot be changed after creating. tcp uses url tcp://host:port. heartbeat needs no url.',
+          },
+          method: { type: 'string', enum: ['GET', 'HEAD', 'POST'], default: 'GET' },
+          requestHeaders: {
+            type: 'array',
+            maxItems: 5,
+            items: {
+              type: 'object',
+              properties: { name: { type: 'string' }, value: { type: 'string' } },
+            },
+          },
+          requestBody: { type: 'string', maxLength: 1000 },
+          keyword: { type: 'string', maxLength: 100 },
+          keywordMode: { type: 'string', enum: ['', 'contains', 'absent'] },
+          slowThresholdMs: {
+            type: 'integer',
+            minimum: 50,
+            maximum: 60000,
+            nullable: true,
+          },
+          tags: { type: 'array', maxItems: 5, items: { type: 'string' } },
         },
       },
       Service: {
@@ -305,6 +335,152 @@ const openapi = {
           400: errors[400],
           404: errors[404],
         },
+      },
+    },
+    '/api/services/tags': {
+      get: {
+        tags: ['Services'],
+        summary: 'All tags used by your services',
+        security: secured,
+        responses: { 200: ok('Sorted list of tags') },
+      },
+    },
+    '/api/incidents/{id}/updates': {
+      post: {
+        tags: ['Incidents'],
+        summary: 'Post a public update (shown on the status page, unlike private notes)',
+        security: secured,
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['status', 'message'],
+            properties: {
+              status: {
+                type: 'string',
+                enum: ['investigating', 'identified', 'monitoring', 'resolved'],
+              },
+              message: { type: 'string', minLength: 1, maxLength: 500 },
+            },
+          }),
+        },
+        responses: {
+          201: ok('Incident with the new update'),
+          400: errors[400],
+          404: errors[404],
+        },
+      },
+    },
+    '/api/maintenance': {
+      get: {
+        tags: ['Maintenance'],
+        summary: 'List maintenance windows',
+        security: secured,
+        responses: { 200: ok('Windows, newest first') },
+      },
+      post: {
+        tags: ['Maintenance'],
+        summary:
+          'Schedule maintenance (checks, incidents and alerts pause while it is active)',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['title', 'startsAt', 'endsAt'],
+            properties: {
+              title: { type: 'string' },
+              startsAt: { type: 'string', format: 'date-time' },
+              endsAt: { type: 'string', format: 'date-time' },
+              services: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Empty = all services',
+              },
+            },
+          }),
+        },
+        responses: { 201: ok('Created'), 400: errors[400] },
+      },
+    },
+    '/api/maintenance/{id}': {
+      delete: {
+        tags: ['Maintenance'],
+        summary: 'Delete a maintenance window',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('Deleted'), 404: errors[404] },
+      },
+    },
+    '/api/reports': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Uptime, incidents, downtime and MTTR per service',
+        security: secured,
+        parameters: [
+          query('days', { type: 'integer', minimum: 1, maximum: 365 }, 'Default 30'),
+        ],
+        responses: { 200: ok('Report with totals and one row per service') },
+      },
+    },
+    '/api/reports/export': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Download a report as CSV',
+        security: secured,
+        parameters: [
+          query('type', { type: 'string', enum: ['services', 'incidents'] }),
+          query('days', { type: 'integer', minimum: 1, maximum: 365 }),
+        ],
+        responses: {
+          200: {
+            description: 'CSV file',
+            content: { 'text/csv': { schema: { type: 'string' } } },
+          },
+        },
+      },
+    },
+    '/api/api-keys': {
+      get: {
+        tags: ['API keys'],
+        summary: 'List your API keys (prefix only). Needs a login token, not an API key.',
+        security: secured,
+        responses: { 200: ok('Keys without the secret') },
+      },
+      post: {
+        tags: ['API keys'],
+        summary: 'Create a key. The full key is returned once.',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['name'],
+            properties: { name: { type: 'string' } },
+          }),
+        },
+        responses: { 201: ok('The key, shown once'), 400: errors[400] },
+      },
+    },
+    '/api/api-keys/{id}': {
+      delete: {
+        tags: ['API keys'],
+        summary: 'Revoke a key',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('Revoked'), 404: errors[404] },
+      },
+    },
+    '/api/heartbeat/{token}': {
+      get: {
+        tags: ['Heartbeat'],
+        summary:
+          'Ping from a cron job (also accepts POST). The token is the secret; no login.',
+        parameters: [
+          { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('Ping received'), 404: errors[404] },
       },
     },
     '/api/dashboard/summary': {
