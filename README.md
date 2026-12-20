@@ -1,35 +1,61 @@
 # UptimeGuard
 
-**A small MERN app that watches your websites and APIs, records every health check, and opens and closes incidents automatically.**
+**Uptime monitoring and incident tracking for websites and APIs. Watches your services, records every check, opens and closes incidents on its own, sends alerts and publishes a public status page.**
+
+[![CI](https://github.com/Sayyamjain1301/uptimeguard/actions/workflows/ci.yml/badge.svg)](https://github.com/Sayyamjain1301/uptimeguard/actions/workflows/ci.yml)
+
+![Dashboard](docs/screenshots/dashboard.png)
 
 ## 1. Description
 
 Small teams need to know when a site or API goes down, how fast it responds, and what happened during an
 outage. Checking by hand is unreliable. UptimeGuard checks your services on a schedule, stores the history,
-opens an incident when a service goes down, closes it when the service recovers, and shows everything on a
-simple dashboard.
+opens an incident when a service goes down, closes it when the service recovers, alerts you by webhook or
+email, and shows everything on a dashboard and on a shareable public status page.
 
 ## 2. Features
 
-- **Services CRUD:** name, URL, check interval (1, 5, 10, 15, 30, 60 min), expected status code, timeout, pause/resume.
-- **Automatic checks:** a `node-cron` scheduler checks every active service when its interval has passed.
-- **Manual "Check now"** on the dashboard and on the detail page.
-- **Automatic incidents:** UP -> DOWN opens one incident, DOWN -> UP resolves it and stores the duration.
-- **Incident notes:** record the cause and the fix on any incident.
-- **Dashboard:** summary cards (total, up, down, open incidents), service table with status, last response time and 24h uptime, search and status filter, auto refresh every 30 s.
-- **Service detail:** response time chart, recent checks, that service's incidents, edit and delete.
-- **Incidents page:** filter All / Open / Resolved.
-- **Safe by default:** server and client validation, helmet, CORS allow-list, 10 kb body limit, blocking of localhost and private IPs (SSRF), no stack traces in production.
-- **DevOps:** Dockerfiles, `docker-compose.yml`, GitHub Actions CI, graceful shutdown, config from environment variables, TTL index that deletes checks older than 30 days.
+**Monitoring**
+- Services CRUD with check interval (1 to 60 min), expected status code, timeout and pause/resume.
+- Background scheduler (`node-cron`) plus a manual "Check now" button.
+- **Failure threshold:** mark a service DOWN only after N failed checks in a row, to avoid false alarms.
+- **SSL expiry:** reads the certificate of https services and shows the days left (warns at 30 and 7 days).
 
-**Main workflow:** add a service -> scheduler checks it -> it fails -> an incident opens -> you add a note -> it recovers -> the incident resolves with its duration.
+**Incidents and alerts**
+- UP to DOWN opens exactly one incident, DOWN to UP resolves it and stores the duration.
+- Notes on every incident (cause and fix).
+- **Alerts** on open and resolve: webhook (works with Slack and Discord-style webhooks) and email (SMTP).
+
+**Dashboard and status page**
+- Summary cards, 30-day uptime bars per service, search, status filter, pagination, auto refresh.
+- Service detail: 90-day uptime bar, response time chart, incidents, check history, edit and delete.
+- **Public status page** at `/status/<your-id>`: overall status, 90-day uptime per service and recent
+  incidents, with no login. It never shows URLs, notes or emails. You choose which services appear.
+
+**Accounts and security**
+- Register and login with JWT. Every user only sees their own services, incidents and data.
+- Passwords hashed with bcrypt, rate limiting on login and the API, helmet headers, CORS allow-list,
+  10 kb body limit, SSRF protection (private and localhost URLs are blocked for services and webhooks).
+
+**UI and UX**
+- Light and dark theme (remembers your choice), responsive down to phones, keyboard and screen reader friendly
+  (labelled controls, focus handling in dialogs, reduced motion support).
+- Dialogs instead of browser pop-ups, toast messages, loading skeletons, empty states and clear error states.
+
+**Engineering**
+- Interactive API docs (Swagger UI) at `/api/docs`.
+- Docker Compose, GitHub Actions CI, graceful shutdown, config only from environment variables,
+  TTL index that deletes checks older than 30 days, indexes synced on startup.
+
+**Main workflow:** sign up -> add a service -> scheduler checks it -> it fails -> an incident opens and an
+alert is sent -> add a note -> it recovers -> the incident resolves with its duration and the status page updates.
 
 ## 3. Technologies
 
 | Area | Tools |
 |---|---|
-| Frontend | React 18, Vite, React Router, Axios, Recharts |
-| Backend | Node.js 20, Express 4, express-validator, helmet, cors, morgan, node-cron, axios |
+| Frontend | React 18, Vite, React Router, Axios, Recharts, lucide-react (plain CSS design system) |
+| Backend | Node.js 20, Express 4, express-validator, jsonwebtoken, bcryptjs, helmet, cors, express-rate-limit, morgan, node-cron, axios, nodemailer, swagger-ui-express |
 | Database | MongoDB 7 with Mongoose 8 |
 | Testing | Jest, Supertest, mongodb-memory-server, Vitest, React Testing Library |
 | Quality | ESLint, Prettier |
@@ -38,56 +64,72 @@ simple dashboard.
 ## 4. Architecture
 
 ```
- Browser (React)  --HTTP/JSON-->  Express API  -->  MongoDB
-                                      ^
- node-cron (every minute) --> scheduler --> checkService --> incidentService --> MongoDB
+ Browser (React SPA)  --HTTP/JSON + JWT-->  Express API  -->  MongoDB
+                                                ^
+ node-cron (every minute) --> scheduler --> checkService --> incidentService --> notificationService
+                                              |                   |                     |
+                                          HTTP check          MongoDB          webhook / email
+                                          + TLS expiry
+ Anyone  --> /status/<id> (public page) --> /api/public/status/<id> (no login, safe fields only)
 ```
 
-Backend layers: **route -> controller -> service -> model**. Routes declare URLs and validation,
-controllers are thin (read the request, call a service, send JSON), services hold the business logic,
-models define the data and indexes.
+Backend layers: **route -> controller -> service -> model**. Routes declare URLs, auth and validation,
+controllers are thin, services hold the business logic, models define the data and indexes.
 
 ```
 server/src
   app.js, server.js        Express app (exported for tests) and process start / graceful shutdown
-  config/db.js             MongoDB connection
-  models/                  Service, Check, Incident
+  config/db.js             MongoDB connection and index sync
+  models/                  User, Service, Check, Incident
   routes/ + validators/    URL map and express-validator rules
   controllers/             thin request handlers
-  services/                checkService, incidentService, statsService
+  services/                authService, checkService, incidentService, notificationService,
+                           sslService, statsService, publicStatusService
   jobs/scheduler.js        node-cron job
-  middleware/              errorHandler, notFound, validate
-  utils/                   ApiError, asyncHandler, urlSafety, logger
+  middleware/              auth, rateLimit, errorHandler, notFound, validate
+  docs/openapi.js          OpenAPI description served by Swagger UI
+  utils/                   ApiError, asyncHandler, urlSafety, pagination, logger
 client/src
-  api/client.js            Axios instance and API functions
-  pages/                   Dashboard, ServiceDetail, Incidents, NotFound
-  components/              StatusBadge, ServiceForm, ServiceTable, SummaryCards, ResponseChart, IncidentCard, ...
+  api/client.js            Axios instance (adds the token, handles 401) and API functions
+  context/                 AuthContext, ToastContext
+  hooks/useTheme.js        light/dark theme
+  pages/                   AuthPage, Dashboard, ServiceDetail, Incidents, StatusPage, NotFound
+  components/              Layout, Modal, ConfirmDialog, ServiceForm, ServiceList, UptimeBar, SslBadge, ...
 ```
 
 **How a check works** (`checkService.performCheck`): send an HTTP GET with the service's timeout; it is UP only
 if the status code equals `expectedStatus`; timeouts, DNS failures, refused connections and SSL errors become a
-DOWN check with an error message and never crash the server; the check is saved, the service's current status is
-updated, then `incidentService.handleCheckResult` opens or resolves an incident.
+DOWN check with an error message and never crash the server. The check is saved, then the service status is
+decided: UP resets the failure counter, a failure only flips the service to DOWN once `failureThreshold`
+failures happen in a row. `incidentService` then opens or resolves an incident and `notificationService`
+sends alerts (it never throws, so a broken webhook cannot break monitoring). The TLS certificate is read at
+most every 6 hours per service.
 
 **How incidents avoid duplicates:** an incident opens only on a transition into DOWN, and a MongoDB partial
 unique index (`service` where `status = OPEN`) makes a second open incident impossible even if two checks race.
+
+**How users are kept apart:** every service has an `owner`. Every query filters by the logged-in user's id, and
+another user's id looks like "not found" (404), so ids cannot be probed. The same URL can be monitored by
+different users (unique index on `owner` + `url`).
 
 **Scheduler:** runs every minute, loads active services whose interval has elapsed (10 s slack, because a check
 finishes a few seconds after the cron tick), checks them in batches of 10 with `Promise.allSettled`, logs a
 failure per service so one bad service does not stop the rest, and an `isRunning` flag stops overlapping runs.
 
 **Design decisions**
-- Uptime % = UP checks / all checks in the window, 2 decimals. With no checks it is `null` (shown as "-") rather than a misleading 100%.
-- Private and localhost URLs are rejected when creating or editing a service (SSRF protection). Set `ALLOW_PRIVATE_URLS=true` to monitor internal services on purpose.
-- Plain JavaScript and simple structure so every file is easy to read and explain.
+- Uptime % = UP checks / all checks in the window, 2 decimals. With no checks it is `null` (shown as "-" or a grey bar), not a misleading 100%.
+- Private and localhost URLs are rejected for services and webhooks (SSRF protection). Set `ALLOW_PRIVATE_URLS=true` to monitor internal services on purpose.
+- Login errors use one message for "unknown email" and "wrong password", so attackers cannot find valid emails.
+- Plain JavaScript and a small set of well-known libraries, so every file is easy to read.
 
 ## 5. Data model and API
 
-- **Service:** name, url (unique), intervalMinutes, expectedStatus, timeoutSeconds, isActive, currentStatus, lastCheckedAt, lastResponseTimeMs.
+- **User:** name, email (unique), passwordHash, statusSlug (public page address).
+- **Service:** owner, name, url, intervalMinutes, expectedStatus, timeoutSeconds, failureThreshold, isActive, isPublic, alertWebhookUrl, alertEmail, currentStatus, consecutiveFailures, lastCheckedAt, lastResponseTimeMs, sslExpiresAt.
 - **Check:** service, status, statusCode, responseTimeMs, error, checkedAt (TTL index).
 - **Incident:** service, status, startedAt, resolvedAt, durationSeconds, reason, notes[].
 
-Every endpoint with examples is in [docs/API.md](docs/API.md).
+Every endpoint with examples is in [docs/API.md](docs/API.md). Run the app and open `/api/docs` for Swagger UI.
 
 ## 6. Setup
 
@@ -96,7 +138,7 @@ Prerequisites: Node.js 20+, and either MongoDB 7 (local or Atlas) or Docker.
 ```bash
 git clone https://github.com/Sayyamjain1301/uptimeguard.git
 cd uptimeguard
-cp server/.env.example server/.env
+cp server/.env.example server/.env      # then set JWT_SECRET to a long random value
 cp client/.env.example client/.env
 cd server && npm install
 cd ../client && npm install
@@ -104,9 +146,9 @@ cd ../client && npm install
 
 ## 7. Run
 
-**Local development** (MongoDB must be running; set `MONGO_URI` in `server/.env`; on macOS set `PORT=5001` in `server/.env` and `VITE_API_URL=http://localhost:5001/api` in `client/.env`):
+**Local development** (MongoDB must be running; set `MONGO_URI` and `JWT_SECRET` in `server/.env`; on macOS set `PORT=5001` in `server/.env` and `VITE_API_URL=http://localhost:5001/api` in `client/.env`):
 ```bash
-cd server && npm run dev      # API on http://localhost:5000
+cd server && npm run dev      # API on http://localhost:5000, docs on /api/docs
 cd client && npm run dev      # app on http://localhost:5173
 ```
 
@@ -118,6 +160,8 @@ If a port is taken, change it (on macOS, port 5000 is used by AirPlay Receiver):
 ```bash
 API_PORT=5001 WEB_PORT=8081 docker compose up --build   # app on http://localhost:8081
 ```
+Set `JWT_SECRET` (and optional `SMTP_*` for email alerts) in a `.env` file next to `docker-compose.yml`
+for anything beyond a local demo; see `.env.example`.
 
 **Tests and lint:**
 ```bash
@@ -125,32 +169,53 @@ cd server && npm test && npm run lint
 cd client && npm test && npm run lint
 ```
 
-Environment variables are listed in `server/.env.example` and `client/.env.example`.
+Open the app, click **Create an account**, then **Add service**.
 
 ## 8. Screenshots
 
-Images live in `docs/screenshots/`. They were taken with seeded demo data (example.com URLs and generated check history) so the charts and incidents are visible; the app itself ran against a real API and database.
-
-| Dashboard | Service detail |
+| Dashboard | Dark mode |
 |---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Service detail](docs/screenshots/service-detail.png) |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Dark mode](docs/screenshots/dashboard-dark.png) |
 
-| Incidents | Add service form (validation errors) |
+| Service detail | Public status page |
+|---|---|
+| ![Service detail](docs/screenshots/service-detail.png) | ![Status page](docs/screenshots/status-page.png) |
+
+| Incidents with notes | Add service (validation) |
 |---|---|
 | ![Incidents](docs/screenshots/incidents.png) | ![Add service](docs/screenshots/add-service.png) |
 
+| Edit service | Confirm delete |
+|---|---|
+| ![Edit service](docs/screenshots/edit-service.png) | ![Confirm delete](docs/screenshots/confirm-delete.png) |
+
+| Login | Mobile |
+|---|---|
+| ![Login](docs/screenshots/login.png) | ![Mobile](docs/screenshots/dashboard-mobile.png) |
+
+The screenshots show real UI running against the Docker stack. The 60 days of history behind the uptime bars was
+seeded into the database so the bars and charts have data; the current statuses, SSL dates and the incident
+come from real checks.
+
 ## 9. Testing
 
-Backend: 133 tests (Jest, Supertest, in-memory MongoDB), about 94% statement coverage.
-Frontend: 19 tests (Vitest, React Testing Library). Manual checklist: [docs/TESTING.md](docs/TESTING.md).
-The checker is tested with a mocked `axios` (UP, wrong status, timeout, network error), and the full flow was
-also run end to end against a real local HTTP target that switched between 200 and 500.
+- Backend: 176 tests (Jest, Supertest, in-memory MongoDB), about 94% statement coverage.
+- Frontend: 56 tests (Vitest, React Testing Library).
+- Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
+  the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
+  with no console errors.
+
+Backend tests cover: validation of every field, auth (register, login, expired, forged and missing tokens),
+data isolation between users, the checker (UP, wrong status, timeout, network error), failure threshold,
+incident lifecycle and duplicate protection, alerts (webhook, email, failures, private addresses), SSL expiry,
+daily uptime, public page privacy, pagination, scheduler behaviour, error middleware,
+index migration and the API docs.
 
 Bugs found and fixed during development are in [docs/DEV_LOG.md](docs/DEV_LOG.md).
 
 ## 10. AI development experience
 
-I used two AI tools. **Claude Code** generated the first version of the app (backend, frontend, tests, Docker, CI) from my project brief. **Code0** (VS Code extension) was used afterwards to explain, review and test the code. I treated every output as a suggestion to check, not an answer.
+I used two AI tools. **Claude Code** generated the app (backend, frontend, tests, Docker, CI and docs) from my project brief and my later feature requests. **Code0** (VS Code extension) was used afterwards to explain, review and test the code. I treated every output as a suggestion to check, not an answer.
 
 How I verified AI output: I ran lint and all tests after each change, ran the full flow end to end against a local server that I switched between 200 and 500, and tested Code0's claims directly. One claim was wrong (decimal and hex IPs are already normalised by Node, so they were not a gap), and Code0 also missed a real gap (`http://localhost.`), which I found and fixed. Two of Code0's findings were low value or only documentation, and I said so in the log.
 
@@ -166,14 +231,13 @@ Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 
 ## 12. Known limitations and future work
 
-- No authentication: everyone who can reach the app sees all services (JWT login is the next step).
-- No alerts (email, Slack, SMS), SSL expiry checks, multi-region checks, teams or roles, websockets.
-- A service is marked DOWN after a single failed check. Requiring N consecutive failures would reduce false alarms.
+- No password reset, email verification or "log out everywhere" (tokens last 7 days).
 - SSRF protection checks the hostname only, not the resolved IP, so DNS rebinding is not covered. Redirects are followed (max 5) without re-checking the target.
-- The dashboard loads uptime with one request per service (fine for small lists, an aggregate endpoint would scale better).
+- Alerts are sent on incident open and resolve only (no reminders, escalation, quiet hours or Slack-native formatting beyond `text`).
+- Checks run from one location (no multi-region confirmation).
+- The scheduler runs inside the API process, so running several API instances would check each service several times. A hung check also keeps the scheduler's `isRunning` lock (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.
+- Uptime bars are per UTC day.
 - The dashboard refreshes by polling every 30 s instead of live updates.
-- A check that never settles would keep the scheduler's `isRunning` lock on (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.
-- The scheduler runs inside the API process, so running several API instances would check each service several times.
 
 ## 13. Author
 

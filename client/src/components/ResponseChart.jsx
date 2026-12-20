@@ -10,11 +10,15 @@ import {
 
 function ResponseChart({ checks }) {
   // Checks arrive newest first; the chart reads left (old) to right (new).
+  // When the checks cover more than a day the labels include the date.
+  const times = checks.map((check) => new Date(check.checkedAt).getTime());
+  const spansDays =
+    times.length > 1 && Math.max(...times) - Math.min(...times) > 86400000;
+  const labelOptions = spansDays
+    ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { hour: '2-digit', minute: '2-digit' };
   const data = [...checks].reverse().map((check) => ({
-    time: new Date(check.checkedAt).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    time: new Date(check.checkedAt).toLocaleString([], labelOptions),
     responseTimeMs: check.responseTimeMs,
   }));
 

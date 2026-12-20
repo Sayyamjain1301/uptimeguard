@@ -22,7 +22,7 @@ function Layout() {
           <span className="brand-mark">
             <Activity size={18} />
           </span>
-          UptimeGuard
+          <span className="brand-text">UptimeGuard</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
           <NavLink to="/" end>
