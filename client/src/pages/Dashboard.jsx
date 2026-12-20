@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Server } from 'lucide-react';
 import {
+  Download,
+  Pause,
+  Play,
+  Plus,
+  Search,
+  Server,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  bulkServices,
   createService,
   deleteService,
+  exportServices,
   getErrorMessage,
   getServices,
   getSummary,
   getTags,
   getUptimeHistory,
+  importServices,
   runCheck,
 } from '../api/client';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -21,9 +33,17 @@ import { PageSkeleton } from '../components/Skeleton';
 import SummaryCards from '../components/SummaryCards';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { cloneValues, parseImportFile, saveFile } from '../utils/download';
 
 const REFRESH_MS = 30000;
 const PAGE_SIZE = 10;
+const SORTS = [
+  { label: 'Newest first', value: 'newest' },
+  { label: 'Oldest first', value: 'oldest' },
+  { label: 'Name A-Z', value: 'name' },
+  { label: 'Problems first', value: 'status' },
+];
+const IMPORT_CHUNK = 50;
 const FILTERS = [
   { label: 'All', value: '' },
   { label: 'Up', value: 'UP' },
@@ -48,6 +68,11 @@ function Dashboard() {
   const [page, setPage] = useState(1);
   const [tag, setTag] = useState('');
   const [tags, setTags] = useState([]);
+  const [sort, setSort] = useState('newest');
+  const [selected, setSelected] = useState([]);
+  const [cloneSource, setCloneSource] = useState(null);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const [importResult, setImportResult] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +80,7 @@ function Dashboard() {
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
       if (tag) params.tag = tag;
+      if (sort !== 'newest') params.sort = sort;
       const [list, counts, allTags] = await Promise.all([
         getServices(params),
         getSummary(),
@@ -74,7 +100,7 @@ function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, tag]);
+  }, [page, search, statusFilter, tag, sort]);
 
   // Load now, then refresh every 30 seconds so new check results show up.
   useEffect(() => {
@@ -86,6 +112,65 @@ function Dashboard() {
   const changeFilter = (setter) => (value) => {
     setter(value);
     setPage(1);
+    setSelected([]);
+  };
+
+  const changePage = (next) => {
+    setPage(next);
+    setSelected([]);
+  };
+
+  const toggleOne = (id) =>
+    setSelected((list) =>
+      list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+    );
+  const toggleAll = () =>
+    setSelected((list) =>
+      services.every((s) => list.includes(s._id)) ? [] : services.map((s) => s._id)
+    );
+
+  const runBulk = async (action) => {
+    try {
+      const { affected } = await bulkServices(action, selected);
+      const verb = { pause: 'Paused', resume: 'Resumed', delete: 'Deleted' }[action];
+      toast.success(`${verb} ${affected} service${affected === 1 ? '' : 's'}`);
+      setSelected([]);
+      await load();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBulkDelete(false);
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const data = await exportServices();
+      saveFile(JSON.stringify(data, null, 2), 'uptimeguard-services.json');
+      toast.success(`Exported ${data.services.length} services`);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const list = parseImportFile(await file.text());
+      let created = 0;
+      const skipped = [];
+      for (let i = 0; i < list.length; i += IMPORT_CHUNK) {
+        const result = await importServices(list.slice(i, i + IMPORT_CHUNK));
+        created += result.created;
+        skipped.push(...result.skipped);
+      }
+      setImportResult({ created, skipped });
+      await load();
+    } catch (err) {
+      toast.error(err.response ? getErrorMessage(err) : err.message);
+    }
   };
 
   const handleCreate = async (values) => {
@@ -140,13 +225,29 @@ function Dashboard() {
             Hi {user.name.split(' ')[0]}, here is how your services are doing.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setShowForm(true)}
-        >
-          <Plus size={16} /> Add service
-        </button>
+        <div className="row">
+          <button type="button" className="btn" onClick={handleExport}>
+            <Download size={16} /> Export
+          </button>
+          <label className="btn" htmlFor="import-file">
+            <Upload size={16} /> Import
+            <input
+              id="import-file"
+              type="file"
+              accept="application/json,.json"
+              className="visually-hidden"
+              aria-label="Import services from a JSON file"
+              onChange={handleImportFile}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setShowForm(true)}
+          >
+            <Plus size={16} /> Add service
+          </button>
+        </div>
       </div>
 
       <ErrorMessage message={error} onRetry={load} />
@@ -178,6 +279,18 @@ function Dashboard() {
               ))}
             </select>
           )}
+          <select
+            aria-label="Sort services"
+            value={sort}
+            onChange={(event) => changeFilter(setSort)(event.target.value)}
+            style={{ width: 'auto' }}
+          >
+            {SORTS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
           <div className="segmented" role="tablist" aria-label="Filter by status">
             {FILTERS.map((item) => (
               <button
@@ -192,6 +305,39 @@ function Dashboard() {
             ))}
           </div>
         </div>
+        {selected.length > 0 && (
+          <div className="bulk-bar" role="region" aria-label="Bulk actions">
+            <strong>{selected.length} selected</strong>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => runBulk('pause')}
+            >
+              <Pause size={14} /> Pause
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => runBulk('resume')}
+            >
+              <Play size={14} /> Resume
+            </button>
+            <button
+              type="button"
+              className="btn btn-small btn-danger"
+              onClick={() => setBulkDelete(true)}
+            >
+              <Trash2 size={14} /> Delete
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => setSelected([])}
+            >
+              Clear
+            </button>
+          </div>
+        )}
         {services.length === 0 ? (
           <EmptyState
             icon={Server}
@@ -206,11 +352,15 @@ function Dashboard() {
             services={services}
             historyById={historyById}
             busyId={busyId}
+            selected={selected}
+            onToggle={toggleOne}
+            onToggleAll={toggleAll}
             onCheck={handleCheck}
+            onClone={setCloneSource}
             onDelete={setToDelete}
           />
         )}
-        <Pagination meta={meta} onChange={setPage} />
+        <Pagination meta={meta} onChange={changePage} />
       </section>
 
       {showForm && (
@@ -221,6 +371,56 @@ function Dashboard() {
             onCancel={() => setShowForm(false)}
           />
         </Modal>
+      )}
+      {cloneSource && (
+        <Modal title="Duplicate service" onClose={() => setCloneSource(null)}>
+          <ServiceForm
+            initialValues={cloneValues(cloneSource)}
+            submitLabel="Create copy"
+            onSubmit={async (values) => {
+              await createService(values);
+              setCloneSource(null);
+              toast.success('Service duplicated');
+              await load();
+            }}
+            onCancel={() => setCloneSource(null)}
+          />
+        </Modal>
+      )}
+      {importResult && (
+        <Modal title="Import finished" onClose={() => setImportResult(null)}>
+          <p>
+            <strong>{importResult.created}</strong> service
+            {importResult.created === 1 ? '' : 's'} created,{' '}
+            <strong>{importResult.skipped.length}</strong> skipped.
+          </p>
+          {importResult.skipped.length > 0 && (
+            <ul className="notes">
+              {importResult.skipped.map((item, i) => (
+                <li key={`${item.name}-${i}`}>
+                  {item.name}: <span className="muted">{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setImportResult(null)}
+            >
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {bulkDelete && (
+        <ConfirmDialog
+          title="Delete selected services?"
+          message={`${selected.length} services and all their checks and incidents will be permanently deleted.`}
+          onConfirm={() => runBulk('delete')}
+          onCancel={() => setBulkDelete(false)}
+        />
       )}
       {toDelete && (
         <ConfirmDialog

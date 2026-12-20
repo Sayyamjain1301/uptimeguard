@@ -2,9 +2,9 @@
 
 ## Automated
 ```
-cd server && npm test            # Jest + Supertest + mongodb-memory-server (272 tests)
+cd server && npm test            # Jest + Supertest + mongodb-memory-server (308 tests)
 cd server && npm run test:coverage
-cd client && npm test            # Vitest + React Testing Library (94 tests)
+cd client && npm test            # Vitest + React Testing Library (110 tests)
 ```
 The first backend run downloads a MongoDB binary (about 70 MB) and caches it. CI runs lint, tests and the build on every push.
 

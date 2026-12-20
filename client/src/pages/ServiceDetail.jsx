@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Clock,
   Copy,
+  CopyPlus,
   Gauge,
   Pencil,
   Bell,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   API_BASE,
+  createService,
   deleteService,
   getChecks,
   getErrorMessage,
@@ -26,6 +28,7 @@ import {
   testAlert,
   updateService,
 } from '../api/client';
+import CheckHistory from '../components/CheckHistory';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
@@ -38,10 +41,10 @@ import SslBadge from '../components/SslBadge';
 import StatusBadge from '../components/StatusBadge';
 import UptimeBar from '../components/UptimeBar';
 import { useToast } from '../context/ToastContext';
+import { cloneValues } from '../utils/download';
 import {
   averageUptime,
   daysUntil,
-  formatDate,
   formatMs,
   formatPercent,
   formatRelative,
@@ -59,6 +62,7 @@ function ServiceDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [cloning, setCloning] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -125,6 +129,13 @@ function ServiceDetail() {
     setEditing(false);
     toast.success('Changes saved');
     await load();
+  };
+
+  const handleClone = async (values) => {
+    const created = await createService(values);
+    setCloning(false);
+    toast.success('Service duplicated');
+    navigate(`/services/${created._id}`);
   };
 
   const handleDelete = async () => {
@@ -201,6 +212,9 @@ function ServiceDetail() {
           <button type="button" className="btn" onClick={() => setEditing(true)}>
             <Pencil size={15} /> Edit
           </button>
+          <button type="button" className="btn" onClick={() => setCloning(true)}>
+            <CopyPlus size={15} /> Duplicate
+          </button>
           <button
             type="button"
             className="btn btn-danger"
@@ -253,7 +267,9 @@ function ServiceDetail() {
           </div>
           <div>
             <div className="card-value">{formatMs(uptime?.avgResponseTimeMs)}</div>
-            <div className="card-label">Avg response (24h)</div>
+            <div className="card-label">
+              Avg response (24h), p95 {formatMs(uptime?.p95ResponseTimeMs)}
+            </div>
           </div>
         </div>
         <div className="card">
@@ -313,40 +329,7 @@ function ServiceDetail() {
         )}
       </section>
 
-      <section className="panel">
-        <h2>Recent checks</h2>
-        {checks.length === 0 ? (
-          <p className="muted">No checks recorded yet.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Status</th>
-                  <th>HTTP code</th>
-                  <th>Response</th>
-                  <th>Error</th>
-                </tr>
-              </thead>
-              <tbody>
-                {checks.map((check) => (
-                  <tr key={check._id}>
-                    <td>{formatDate(check.checkedAt)}</td>
-                    <td>
-                      <StatusBadge status={check.status} />
-                      {check.slow && <span className="badge badge-warn">Slow</span>}
-                    </td>
-                    <td>{check.statusCode ?? '-'}</td>
-                    <td className="mono">{formatMs(check.responseTimeMs)}</td>
-                    <td className="small">{check.error || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <CheckHistory serviceId={id} refreshKey={service.lastCheckedAt} />
 
       {editing && (
         <Modal title="Edit service" onClose={() => setEditing(false)}>
@@ -355,6 +338,16 @@ function ServiceDetail() {
             submitLabel="Save changes"
             onSubmit={handleUpdate}
             onCancel={() => setEditing(false)}
+          />
+        </Modal>
+      )}
+      {cloning && (
+        <Modal title="Duplicate service" onClose={() => setCloning(false)}>
+          <ServiceForm
+            initialValues={cloneValues(service)}
+            submitLabel="Create copy"
+            onSubmit={handleClone}
+            onCancel={() => setCloning(false)}
           />
         </Modal>
       )}

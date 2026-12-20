@@ -164,6 +164,17 @@ describe('export and import of settings', () => {
     expect((await Service.findOne({ name: 'Round trip' })).tags).toEqual(['x1']);
   });
 
+  it('does not create a second heartbeat monitor with the same name', async () => {
+    await http.post('/api/services').send({ name: 'Cron job', type: 'heartbeat' });
+    const file = (await http.get('/api/services/export')).body.data;
+    const res = await http.post('/api/services/import').send(file);
+    expect(res.body.data.created).toBe(0);
+    expect(res.body.data.skipped).toEqual([
+      { name: 'Cron job', reason: 'Already exists' },
+    ]);
+    expect(await Service.countDocuments({ type: 'heartbeat' })).toBe(1);
+  });
+
   it('skips bad rows and duplicates but keeps the good ones', async () => {
     await createService({ name: 'Existing', url: 'https://exists.com' });
     const res = await http.post('/api/services/import').send({

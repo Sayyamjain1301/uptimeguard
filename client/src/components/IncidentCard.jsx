@@ -4,6 +4,7 @@ import {
   addIncidentNote,
   addIncidentUpdate,
   getErrorMessage,
+  setPostmortem,
 } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { formatDate, formatDuration, formatRelative } from '../utils/format';
@@ -19,6 +20,8 @@ function IncidentCard({ incident, onUpdated }) {
   const [updateText, setUpdateText] = useState('');
   const [updating, setUpdating] = useState(false);
   const [acking, setAcking] = useState(false);
+  const [postmortem, setPostmortemText] = useState(incident.postmortem || '');
+  const [savingPostmortem, setSavingPostmortem] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -51,6 +54,24 @@ function IncidentCard({ incident, onUpdated }) {
       setError(getErrorMessage(err));
     } finally {
       setAcking(false);
+    }
+  };
+
+  const handlePostmortem = async (event) => {
+    event.preventDefault();
+    if (postmortem.length > 5000) {
+      setError('Postmortem must be at most 5000 characters');
+      return;
+    }
+    setSavingPostmortem(true);
+    setError('');
+    try {
+      onUpdated(await setPostmortem(incident._id, postmortem.trim()));
+      toast.success('Postmortem saved');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSavingPostmortem(false);
     }
   };
 
@@ -167,6 +188,28 @@ function IncidentCard({ incident, onUpdated }) {
           {saving ? 'Adding...' : 'Add note'}
         </button>
       </form>
+      {incident.status === 'RESOLVED' && (
+        <form
+          className="postmortem-form"
+          onSubmit={handlePostmortem}
+          aria-label="Write postmortem"
+        >
+          <label htmlFor={`pm-${incident._id}`}>
+            Postmortem (shown on the status page)
+          </label>
+          <textarea
+            id={`pm-${incident._id}`}
+            rows={3}
+            maxLength={5000}
+            placeholder="What happened, why, and what changes now"
+            value={postmortem}
+            onChange={(event) => setPostmortemText(event.target.value)}
+          />
+          <button type="submit" className="btn btn-small" disabled={savingPostmortem}>
+            {savingPostmortem ? 'Saving...' : 'Save postmortem'}
+          </button>
+        </form>
+      )}
       <ErrorMessage message={error} />
     </div>
   );

@@ -315,7 +315,9 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
           'alertWebhookUrl',
           'Webhook URL',
           text('alertWebhookUrl', { placeholder: 'https://hooks.slack.com/...' }),
-          { hint: 'Called when an incident opens or resolves.' }
+          {
+            hint: 'Called when an incident opens or resolves. Telegram: https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>',
+          }
         )}
         {field(
           'alertWebhookType',
@@ -325,6 +327,7 @@ function ServiceForm({ initialValues, submitLabel = 'Save', onSubmit, onCancel }
             ['slack', 'Slack'],
             ['discord', 'Discord'],
             ['teams', 'Microsoft Teams'],
+            ['telegram', 'Telegram'],
           ])
         )}
         {field(

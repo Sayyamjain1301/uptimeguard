@@ -10,7 +10,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useState as useFormState } from 'react';
-import { getErrorMessage, getPublicStatus, subscribeToStatus } from '../api/client';
+import {
+  getErrorMessage,
+  getPublicStatus,
+  rssUrl,
+  subscribeToStatus,
+} from '../api/client';
 import ErrorMessage from '../components/ErrorMessage';
 import { PageSkeleton } from '../components/Skeleton';
 import StatusBadge from '../components/StatusBadge';
@@ -220,12 +225,23 @@ function StatusPage() {
                   ))}
                 </ul>
               )}
+              {incident.postmortem && (
+                <div className="postmortem">
+                  <strong>Postmortem</strong>
+                  <p>{incident.postmortem}</p>
+                </div>
+              )}
             </div>
           ))
         )}
       </section>
       {data.subscriptionsEnabled && <SubscribeForm slug={slug} />}
-      <p className="footer">Powered by UptimeGuard</p>
+      <p className="footer">
+        Powered by UptimeGuard ·{' '}
+        <a href={rssUrl(slug)} target="_blank" rel="noreferrer">
+          RSS feed
+        </a>
+      </p>
     </div>
   );
 }

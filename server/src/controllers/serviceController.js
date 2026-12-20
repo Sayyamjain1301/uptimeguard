@@ -197,6 +197,18 @@ const importServices = asyncHandler(async (req, res) => {
       skipped.push({ name: label, reason: problems.array()[0].msg });
       continue;
     }
+    // Heartbeat monitors get a made-up address, so the unique URL rule cannot catch a repeat.
+    if (
+      fake.body.type === 'heartbeat' &&
+      (await Service.exists({
+        owner: req.userId,
+        type: 'heartbeat',
+        name: fake.body.name,
+      }))
+    ) {
+      skipped.push({ name: label, reason: 'Already exists' });
+      continue;
+    }
     try {
       const service = await createForOwner(req.userId, fake.body);
       created.push(service.name);

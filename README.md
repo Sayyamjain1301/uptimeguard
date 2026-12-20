@@ -48,6 +48,17 @@ email, and shows everything on a dashboard and on a shareable public status page
 - **Reports** page: uptime, incident count, downtime, longest outage and **MTTR** per service for 7, 30 or 90 days, with **CSV export** (protected against spreadsheet formula injection).
 - **API keys** for scripts and CI (`X-API-Key` header). Only a hash is stored and the key is shown once.
 
+**Workflow (batch 3)**
+- **Bulk actions:** select services, then pause, resume or delete them together.
+- **Duplicate** a monitor (settings copied, new name, you enter the new URL).
+- **Export / import** monitor settings as JSON (no secrets, no history). Import skips duplicates and bad rows and tells you why.
+- **Sort** the list (newest, oldest, name, problems first).
+- **p50 / p95 response time** next to the average on the service page.
+- **Check history** with paging and an Up/Down filter.
+- **Telegram alerts** (bot webhook), next to Slack, Discord and Teams.
+- **Postmortems** on resolved incidents, shown on the public status page.
+- **RSS feed** of the status page: `/api/public/status/<slug>/rss`.
+
 **Accounts and security**
 - Register and login with JWT. Every user only sees their own services, incidents and data.
 - **Account page:** change password (signs out other devices), edit the public page title and description, delete the account and all its data.
@@ -223,6 +234,10 @@ Open the app, click **Create an account**, then **Add service**.
 |---|---|
 | ![Activity](docs/screenshots/activity.png) | ![Subscribed](docs/screenshots/subscribe-confirmed.png) |
 
+| Bulk actions | Import result |
+|---|---|
+| ![Bulk](docs/screenshots/dashboard-bulk.png) | ![Import](docs/screenshots/import-result.png) |
+
 | Login | Mobile |
 |---|---|
 | ![Login](docs/screenshots/login.png) | ![Mobile](docs/screenshots/dashboard-mobile.png) |
@@ -233,8 +248,8 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 272 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
-- Frontend: 94 tests (Vitest, React Testing Library).
+- Backend: 308 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Frontend: 110 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.

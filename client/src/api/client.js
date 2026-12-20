@@ -63,6 +63,13 @@ export const getUptime = (id, hours = 24) =>
 export const getUptimeHistory = (id, days = 30) =>
   unwrap(http.get(`/services/${id}/uptime-history`, { params: { days } }));
 
+export const getChecksPage = (id, params) =>
+  unwrapPaged(http.get(`/services/${id}/checks`, { params }));
+export const bulkServices = (action, ids) =>
+  unwrap(http.post('/services/bulk', { action, ids }));
+export const exportServices = () => unwrap(http.get('/services/export'));
+export const importServices = (services) =>
+  unwrap(http.post('/services/import', { services }));
 export const getTags = () => unwrap(http.get('/services/tags'));
 export const testAlert = (id) => unwrap(http.post(`/services/${id}/test-alert`));
 
@@ -74,6 +81,9 @@ export const addIncidentUpdate = (id, body) =>
   unwrap(http.post(`/incidents/${id}/updates`, body));
 export const acknowledgeIncident = (id) =>
   unwrap(http.post(`/incidents/${id}/acknowledge`));
+export const setPostmortem = (id, text) =>
+  unwrap(http.put(`/incidents/${id}/postmortem`, { text }));
+export const rssUrl = (slug) => `${API_BASE}/public/status/${slug}/rss`;
 export const getSummary = () => unwrap(http.get('/dashboard/summary'));
 export const getPublicStatus = (slug) => unwrap(http.get(`/public/status/${slug}`));
 

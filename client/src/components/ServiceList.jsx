@@ -1,15 +1,35 @@
 import { Link } from 'react-router-dom';
-import { Play, Trash2 } from 'lucide-react';
+import { CopyPlus, Play, Trash2 } from 'lucide-react';
 import { averageUptime, formatMs, formatPercent, formatRelative } from '../utils/format';
 import SslBadge from './SslBadge';
 import StatusBadge from './StatusBadge';
 import UptimeBar from './UptimeBar';
 
-function ServiceList({ services, historyById, busyId, onCheck, onDelete }) {
+function ServiceList({
+  services,
+  historyById,
+  busyId,
+  selected = [],
+  onToggle,
+  onToggleAll,
+  onCheck,
+  onClone,
+  onDelete,
+}) {
+  const allSelected =
+    services.length > 0 && services.every((s) => selected.includes(s._id));
   return (
     <div className="service-list">
-      <div className="service-row head" aria-hidden="true">
-        <span>Service</span>
+      <div className="service-row head">
+        <span className="select-name">
+          <input
+            type="checkbox"
+            aria-label="Select all services on this page"
+            checked={allSelected}
+            onChange={onToggleAll}
+          />
+          Service
+        </span>
         <span>Status</span>
         <span>Uptime (30 days)</span>
         <span>Response</span>
@@ -21,26 +41,34 @@ function ServiceList({ services, historyById, busyId, onCheck, onDelete }) {
         const busy = busyId === service._id;
         return (
           <div className="service-row" key={service._id}>
-            <div className="cell-stack">
-              <Link className="service-name" to={`/services/${service._id}`}>
-                {service.name}
-              </Link>
-              <div className="service-url">
-                {service.type === 'heartbeat' ? 'Heartbeat (cron job)' : service.url}
-                {!service.isActive && ' (paused)'}
-              </div>
-              {(service.type !== 'http' || service.tags?.length > 0) && (
-                <div className="chip-row">
-                  {service.type !== 'http' && (
-                    <span className="chip">{service.type}</span>
-                  )}
-                  {(service.tags || []).map((tag) => (
-                    <span key={tag} className="chip">
-                      {tag}
-                    </span>
-                  ))}
+            <div className="select-name">
+              <input
+                type="checkbox"
+                aria-label={`Select ${service.name}`}
+                checked={selected.includes(service._id)}
+                onChange={() => onToggle(service._id)}
+              />
+              <div className="cell-stack">
+                <Link className="service-name" to={`/services/${service._id}`}>
+                  {service.name}
+                </Link>
+                <div className="service-url">
+                  {service.type === 'heartbeat' ? 'Heartbeat (cron job)' : service.url}
+                  {!service.isActive && ' (paused)'}
                 </div>
-              )}
+                {(service.type !== 'http' || service.tags?.length > 0) && (
+                  <div className="chip-row">
+                    {service.type !== 'http' && (
+                      <span className="chip">{service.type}</span>
+                    )}
+                    {(service.tags || []).map((tag) => (
+                      <span key={tag} className="chip">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="row">
               <StatusBadge status={service.currentStatus} />
@@ -78,6 +106,15 @@ function ServiceList({ services, historyById, busyId, onCheck, onDelete }) {
                 onClick={() => onCheck(service)}
               >
                 <Play size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-small btn-icon"
+                aria-label={`Duplicate ${service.name}`}
+                title="Duplicate"
+                onClick={() => onClone(service)}
+              >
+                <CopyPlus size={15} />
               </button>
               <button
                 type="button"
