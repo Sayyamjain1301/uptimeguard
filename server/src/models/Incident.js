@@ -1,0 +1,33 @@
+const mongoose = require('mongoose');
+
+const noteSchema = new mongoose.Schema({
+  text: { type: String, required: true, trim: true, minlength: 1, maxlength: 500 },
+  createdAt: { type: Date, default: Date.now },
+});
+
+const incidentSchema = new mongoose.Schema(
+  {
+    service: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },
+    status: { type: String, enum: ['OPEN', 'RESOLVED'], default: 'OPEN' },
+    startedAt: { type: Date, default: Date.now },
+    resolvedAt: { type: Date, default: null },
+    durationSeconds: { type: Number, default: null },
+    reason: { type: String, default: '' },
+    notes: [noteSchema],
+  },
+  { timestamps: true }
+);
+
+// Fast lookup of a service's incidents, newest first.
+incidentSchema.index({ service: 1, startedAt: -1 });
+// Database-level guarantee: only one OPEN incident per service.
+incidentSchema.index(
+  { service: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: 'OPEN' },
+    name: 'one_open_incident_per_service',
+  }
+);
+
+module.exports = mongoose.model('Incident', incidentSchema);

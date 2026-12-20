@@ -1,0 +1,41 @@
+const mongoose = require('mongoose');
+
+const INTERVALS = [1, 5, 10, 15, 30, 60];
+
+const serviceSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Name is required'],
+      trim: true,
+      minlength: [2, 'Name must be at least 2 characters'],
+      maxlength: [60, 'Name must be at most 60 characters'],
+    },
+    url: {
+      type: String,
+      required: [true, 'URL is required'],
+      trim: true,
+      unique: true,
+    },
+    intervalMinutes: {
+      type: Number,
+      enum: {
+        values: INTERVALS,
+        message: 'Interval must be one of ' + INTERVALS.join(', '),
+      },
+      default: 5,
+    },
+    expectedStatus: { type: Number, min: 100, max: 599, default: 200 },
+    timeoutSeconds: { type: Number, min: 1, max: 30, default: 10 },
+    isActive: { type: Boolean, default: true },
+    currentStatus: { type: String, enum: ['UP', 'DOWN', 'UNKNOWN'], default: 'UNKNOWN' },
+    lastCheckedAt: { type: Date, default: null },
+    lastResponseTimeMs: { type: Number, default: null },
+  },
+  { timestamps: true }
+);
+
+const Service = mongoose.model('Service', serviceSchema);
+Service.INTERVALS = INTERVALS;
+
+module.exports = Service;
