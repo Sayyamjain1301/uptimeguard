@@ -164,7 +164,7 @@ describe('slow response flag', () => {
         .slow
     ).toBe(false);
     const fast = await createService({
-      name: 'B',
+      name: 'Bbb',
       url: 'https://b.com',
       slowThresholdMs: 5000,
     });
