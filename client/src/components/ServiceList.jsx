@@ -26,12 +26,30 @@ function ServiceList({ services, historyById, busyId, onCheck, onDelete }) {
                 {service.name}
               </Link>
               <div className="service-url">
-                {service.url}
+                {service.type === 'heartbeat' ? 'Heartbeat (cron job)' : service.url}
                 {!service.isActive && ' (paused)'}
               </div>
+              {(service.type !== 'http' || service.tags?.length > 0) && (
+                <div className="chip-row">
+                  {service.type !== 'http' && (
+                    <span className="chip">{service.type}</span>
+                  )}
+                  {(service.tags || []).map((tag) => (
+                    <span key={tag} className="chip">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="row">
               <StatusBadge status={service.currentStatus} />
+              {service.underMaintenance && (
+                <span className="badge badge-warn">Maintenance</span>
+              )}
+              {service.lastCheckSlow && !service.underMaintenance && (
+                <span className="badge badge-warn">Slow</span>
+              )}
             </div>
             <div className="uptime-cell">
               {days ? (

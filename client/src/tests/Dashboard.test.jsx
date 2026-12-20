@@ -11,6 +11,7 @@ vi.mock('../api/client', async (importOriginal) => ({
   ...(await importOriginal()),
   getServices: vi.fn(),
   getSummary: vi.fn(),
+  getTags: vi.fn(),
   getUptimeHistory: vi.fn(),
   deleteService: vi.fn(),
 }));
@@ -34,6 +35,7 @@ const page = (data) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.getTags.mockResolvedValue([]);
 });
 
 describe('Dashboard', () => {

@@ -11,17 +11,58 @@ const isHttpUrl = (value) => {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const TCP_TARGET = /^tcp:\/\/[^:/\s]+:(\d{1,5})$/;
+const TAG = /^[a-z0-9][a-z0-9 _-]{1,19}$/i;
+
+// "Name: value" per line -> [{ name, value }]. Returns { headers, error }.
+export const parseHeaders = (text) => {
+  const lines = (text || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length > 5) return { headers: [], error: 'Use at most 5 headers' };
+  const headers = [];
+  for (const line of lines) {
+    const index = line.indexOf(':');
+    const name = index > 0 ? line.slice(0, index).trim() : '';
+    if (!/^[A-Za-z0-9-]{1,60}$/.test(name)) {
+      return { headers: [], error: `"${line}" is not in the form Name: value` };
+    }
+    headers.push({ name, value: line.slice(index + 1).trim() });
+  }
+  return { headers, error: null };
+};
+
+// "prod, api" -> ['prod', 'api'] (lower case, no duplicates, no empty entries)
+export const parseTags = (text) => [
+  ...new Set(
+    (text || '')
+      .split(',')
+      .map((tag) => tag.trim().toLowerCase())
+      .filter(Boolean)
+  ),
+];
+
 // Mirrors the server rules so users get instant feedback. The server stays the source of truth.
 export const validateService = (values) => {
   const errors = {};
+  const type = values.type || 'http';
   const name = values.name.trim();
   if (name.length < 2 || name.length > 60) errors.name = 'Name must be 2-60 characters';
-  if (!isHttpUrl(values.url.trim())) errors.url = 'Enter a valid http or https URL';
+  if (type === 'http' && !isHttpUrl(values.url.trim())) {
+    errors.url = 'Enter a valid http or https URL';
+  }
+  if (type === 'tcp') {
+    const match = TCP_TARGET.exec(values.url.trim());
+    if (!match || Number(match[1]) < 1 || Number(match[1]) > 65535) {
+      errors.url = 'Use the form tcp://host:port';
+    }
+  }
   if (!INTERVALS.includes(Number(values.intervalMinutes))) {
     errors.intervalMinutes = 'Choose a valid interval';
   }
   const status = Number(values.expectedStatus);
-  if (!Number.isInteger(status) || status < 100 || status > 599) {
+  if (type === 'http' && (!Number.isInteger(status) || status < 100 || status > 599)) {
     errors.expectedStatus = 'Expected status must be between 100 and 599';
   }
   const timeout = Number(values.timeoutSeconds);
@@ -37,6 +78,29 @@ export const validateService = (values) => {
   const webhook = (values.alertWebhookUrl || '').trim();
   if (webhook && !isHttpUrl(webhook))
     errors.alertWebhookUrl = 'Enter a valid http or https URL';
+
+  if (type === 'http') {
+    const headerError = parseHeaders(values.headersText).error;
+    if (headerError) errors.headersText = headerError;
+    if (values.keywordMode && !values.keyword.trim())
+      errors.keyword = 'Enter the keyword to look for';
+    if (values.keywordMode && values.method === 'HEAD') {
+      errors.keywordMode = 'Keyword checks need the GET or POST method';
+    }
+    const slow = values.slowThresholdMs;
+    if (slow !== '' && slow !== null && slow !== undefined) {
+      const ms = Number(slow);
+      if (!Number.isInteger(ms) || ms < 50 || ms > 60000) {
+        errors.slowThresholdMs = 'Enter 50 to 60000 ms, or leave empty';
+      }
+    }
+  }
+  const tags = parseTags(values.tagsText);
+  if (tags.length > 5) errors.tagsText = 'Use at most 5 tags';
+  else if (tags.some((tag) => !TAG.test(tag))) {
+    errors.tagsText =
+      'Tags are 2-20 characters: letters, digits, spaces, dashes or underscores';
+  }
   return errors;
 };
 

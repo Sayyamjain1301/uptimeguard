@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addIncidentNote, getErrorMessage } from '../api/client';
+import { addIncidentNote, addIncidentUpdate, getErrorMessage } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { formatDate, formatDuration } from '../utils/format';
 import ErrorMessage from './ErrorMessage';
@@ -10,6 +10,9 @@ function IncidentCard({ incident, onUpdated }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState('investigating');
+  const [updateText, setUpdateText] = useState('');
+  const [updating, setUpdating] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -29,6 +32,30 @@ function IncidentCard({ incident, onUpdated }) {
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdate = async (event) => {
+    event.preventDefault();
+    const message = updateText.trim();
+    if (message.length < 1 || message.length > 500) {
+      setError('Update must be 1-500 characters');
+      return;
+    }
+    setUpdating(true);
+    setError('');
+    try {
+      const updated = await addIncidentUpdate(incident._id, {
+        status: updateStatus,
+        message,
+      });
+      setUpdateText('');
+      onUpdated(updated);
+      toast.success('Update posted to the status page');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -56,6 +83,41 @@ function IncidentCard({ incident, onUpdated }) {
           ))}
         </ul>
       )}
+      {incident.updates?.length > 0 && (
+        <ul className="timeline" aria-label="Public updates">
+          {[...incident.updates].reverse().map((update) => (
+            <li key={update._id}>
+              <span className="tl-status">{update.status}</span> {update.message}{' '}
+              <span className="muted small">({formatDate(update.createdAt)})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="update-form"
+        onSubmit={handleUpdate}
+        aria-label="Post a public update"
+      >
+        <select
+          aria-label="Update status"
+          value={updateStatus}
+          onChange={(event) => setUpdateStatus(event.target.value)}
+        >
+          <option value="investigating">Investigating</option>
+          <option value="identified">Identified</option>
+          <option value="monitoring">Monitoring</option>
+          <option value="resolved">Resolved</option>
+        </select>
+        <input
+          aria-label="Public update"
+          placeholder="Public update shown on the status page"
+          value={updateText}
+          onChange={(event) => setUpdateText(event.target.value)}
+        />
+        <button type="submit" className="btn btn-small" disabled={updating}>
+          {updating ? 'Posting...' : 'Post update'}
+        </button>
+      </form>
       <form className="note-form" onSubmit={handleSubmit}>
         <input
           aria-label="Add a note"

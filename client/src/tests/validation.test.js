@@ -1,4 +1,9 @@
-import { validateAuth, validateService } from '../utils/validation';
+import {
+  parseHeaders,
+  parseTags,
+  validateAuth,
+  validateService,
+} from '../utils/validation';
 
 const valid = {
   name: 'My API',
@@ -64,5 +69,32 @@ describe('validateAuth', () => {
     );
     expect(errors.email).toBeDefined();
     expect(errors.password).toBeDefined();
+  });
+});
+
+describe('parseHeaders and parseTags', () => {
+  it('parses Name: value lines', () => {
+    expect(parseHeaders('A-B: 1\n  C: two: three \n\n')).toEqual({
+      headers: [
+        { name: 'A-B', value: '1' },
+        { name: 'C', value: 'two: three' },
+      ],
+      error: null,
+    });
+    expect(parseHeaders('').headers).toEqual([]);
+  });
+
+  it('reports bad lines and too many headers', () => {
+    expect(parseHeaders('nocolon').error).toMatch(/not in the form/);
+    expect(parseHeaders(': value').error).toBeTruthy();
+    expect(parseHeaders('Bad Name: x').error).toBeTruthy();
+    expect(parseHeaders('A: 1\nB: 1\nC: 1\nD: 1\nE: 1\nF: 1').error).toBe(
+      'Use at most 5 headers'
+    );
+  });
+
+  it('lower-cases, trims and de-duplicates tags', () => {
+    expect(parseTags(' Prod, api ,prod,, ')).toEqual(['prod', 'api']);
+    expect(parseTags('')).toEqual([]);
   });
 });

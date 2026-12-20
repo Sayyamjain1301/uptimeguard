@@ -6,6 +6,7 @@ import {
   getErrorMessage,
   getServices,
   getSummary,
+  getTags,
   getUptimeHistory,
   runCheck,
 } from '../api/client';
@@ -45,19 +46,27 @@ function Dashboard() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [tag, setTag] = useState('');
+  const [tags, setTags] = useState([]);
 
   const load = useCallback(async () => {
     try {
       const params = { page, limit: PAGE_SIZE };
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
-      const [list, counts] = await Promise.all([getServices(params), getSummary()]);
+      if (tag) params.tag = tag;
+      const [list, counts, allTags] = await Promise.all([
+        getServices(params),
+        getSummary(),
+        getTags(),
+      ]);
       const histories = await Promise.all(
         list.data.map((s) => getUptimeHistory(s._id, 30))
       );
       setServices(list.data);
       setMeta(list.meta);
       setSummary(counts);
+      setTags(allTags);
       setHistoryById(Object.fromEntries(list.data.map((s, i) => [s._id, histories[i]])));
       setError('');
     } catch (err) {
@@ -65,7 +74,7 @@ function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, search, statusFilter, tag]);
 
   // Load now, then refresh every 30 seconds so new check results show up.
   useEffect(() => {
@@ -89,7 +98,12 @@ function Dashboard() {
   const handleCheck = async (service) => {
     setBusyId(service._id);
     try {
-      const { check } = await runCheck(service._id);
+      const result = await runCheck(service._id);
+      if (result.skipped) {
+        toast.error(`${service.name} is under maintenance, check skipped`);
+        return;
+      }
+      const { check } = result;
       toast[check.status === 'UP' ? 'success' : 'error'](
         `${service.name} is ${check.status === 'UP' ? 'up' : 'down'}`
       );
@@ -115,7 +129,7 @@ function Dashboard() {
 
   if (loading) return <PageSkeleton />;
 
-  const filtering = Boolean(search || statusFilter);
+  const filtering = Boolean(search || statusFilter || tag);
 
   return (
     <div>
@@ -149,6 +163,21 @@ function Dashboard() {
               onChange={(event) => changeFilter(setSearch)(event.target.value)}
             />
           </div>
+          {tags.length > 0 && (
+            <select
+              aria-label="Filter by tag"
+              value={tag}
+              onChange={(event) => changeFilter(setTag)(event.target.value)}
+              style={{ width: 'auto' }}
+            >
+              <option value="">All tags</option>
+              {tags.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="segmented" role="tablist" aria-label="Filter by status">
             {FILTERS.map((item) => (
               <button

@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Activity, AlertTriangle, CheckCircle2, Moon, Sun, XCircle } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Moon,
+  Sun,
+  Wrench,
+  XCircle,
+} from 'lucide-react';
 import { getErrorMessage, getPublicStatus } from '../api/client';
 import ErrorMessage from '../components/ErrorMessage';
 import { PageSkeleton } from '../components/Skeleton';
@@ -75,6 +83,29 @@ function StatusPage() {
         <Icon size={26} /> {text}
       </div>
 
+      {data.maintenance?.length > 0 && (
+        <section className="panel">
+          <h2>Scheduled maintenance</h2>
+          {data.maintenance.map((window) => (
+            <div
+              key={`${window.title}-${window.startsAt}`}
+              className="banner warn"
+              role="status"
+            >
+              <Wrench size={18} />
+              <span>
+                <strong>{window.title}</strong> {window.active ? '(in progress)' : ''}
+                <br />
+                <span className="small">
+                  {formatDate(window.startsAt)} to {formatDate(window.endsAt)}. Affects:{' '}
+                  {window.services.join(', ')}
+                </span>
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+
       {data.services.length > 0 && (
         <section className="panel">
           {data.services.map((service) => (
@@ -85,6 +116,9 @@ function StatusPage() {
                   <span className="muted small mono">
                     {formatPercent(service.uptimePercent)} uptime
                   </span>
+                  {service.underMaintenance && (
+                    <span className="badge badge-warn">Maintenance</span>
+                  )}
                   <StatusBadge status={service.currentStatus} />
                 </span>
               </div>
@@ -117,6 +151,18 @@ function StatusPage() {
                 {incident.resolvedAt &&
                   ` - resolved ${formatDate(incident.resolvedAt)} (${formatDuration(incident.durationSeconds)})`}
               </div>
+              {incident.updates?.length > 0 && (
+                <ul className="timeline" aria-label="Updates">
+                  {incident.updates.map((update) => (
+                    <li key={`${update.status}-${update.createdAt}`}>
+                      <span className="tl-status">{update.status}</span> {update.message}{' '}
+                      <span className="muted small">
+                        ({formatDate(update.createdAt)})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ))
         )}

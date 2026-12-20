@@ -2,11 +2,14 @@ import { NavLink, Outlet } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
   ExternalLink,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
   Sun,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import useTheme from '../hooks/useTheme';
@@ -30,6 +33,15 @@ function Layout() {
           </NavLink>
           <NavLink to="/incidents">
             <AlertTriangle size={18} /> <span>Incidents</span>
+          </NavLink>
+          <NavLink to="/maintenance">
+            <Wrench size={18} /> <span>Maintenance</span>
+          </NavLink>
+          <NavLink to="/reports">
+            <BarChart3 size={18} /> <span>Reports</span>
+          </NavLink>
+          <NavLink to="/api-keys">
+            <KeyRound size={18} /> <span>API keys</span>
           </NavLink>
           <a href={`/status/${user.statusSlug}`} target="_blank" rel="noreferrer">
             <ExternalLink size={18} /> <span>Status page</span>

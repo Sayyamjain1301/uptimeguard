@@ -2,8 +2,10 @@ import axios from 'axios';
 
 const TOKEN_KEY = 'uptimeguard_token';
 
+export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
 const http = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: API_BASE,
   timeout: 15000,
 });
 
@@ -57,12 +59,29 @@ export const getUptime = (id, hours = 24) =>
 export const getUptimeHistory = (id, days = 30) =>
   unwrap(http.get(`/services/${id}/uptime-history`, { params: { days } }));
 
+export const getTags = () => unwrap(http.get('/services/tags'));
+
 // ----- Incidents, dashboard, public page -----
 export const getIncidents = (params) => unwrapPaged(http.get('/incidents', { params }));
 export const addIncidentNote = (id, text) =>
   unwrap(http.post(`/incidents/${id}/notes`, { text }));
+export const addIncidentUpdate = (id, body) =>
+  unwrap(http.post(`/incidents/${id}/updates`, body));
 export const getSummary = () => unwrap(http.get('/dashboard/summary'));
 export const getPublicStatus = (slug) => unwrap(http.get(`/public/status/${slug}`));
+
+// ----- Maintenance, reports, API keys -----
+export const getMaintenance = () => unwrap(http.get('/maintenance'));
+export const createMaintenance = (body) => unwrap(http.post('/maintenance', body));
+export const deleteMaintenance = (id) => unwrap(http.delete(`/maintenance/${id}`));
+export const getReport = (days) => unwrap(http.get('/reports', { params: { days } }));
+export const downloadCsv = (type, days) =>
+  http
+    .get('/reports/export', { params: { type, days }, responseType: 'blob' })
+    .then((res) => res.data);
+export const getApiKeys = () => unwrap(http.get('/api-keys'));
+export const createApiKey = (name) => unwrap(http.post('/api-keys', { name }));
+export const deleteApiKey = (id) => unwrap(http.delete(`/api-keys/${id}`));
 
 // ----- Error helpers -----
 // Turns any axios error into a message a user can read.

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  Activity,
   ArrowLeft,
   Clock,
+  Copy,
   Gauge,
   Pencil,
   Play,
   ShieldCheck,
   Trash2,
-  Activity,
+  Wrench,
 } from 'lucide-react';
 import {
+  API_BASE,
   deleteService,
   getChecks,
   getErrorMessage,
@@ -86,7 +89,12 @@ function ServiceDetail() {
   const handleCheck = async () => {
     setChecking(true);
     try {
-      const { check } = await runCheck(id);
+      const result = await runCheck(id);
+      if (result.skipped) {
+        toast.error('This service is under maintenance, check skipped');
+        return;
+      }
+      const { check } = result;
       toast[check.status === 'UP' ? 'success' : 'error'](
         check.status === 'UP' ? 'Service is up' : `Service is down: ${check.error}`
       );
@@ -131,6 +139,12 @@ function ServiceDetail() {
   }
 
   const sslDays = daysUntil(service.sslExpiresAt);
+  const pingUrl = `${API_BASE}/heartbeat/${service.heartbeatToken}`;
+
+  const copyPingUrl = async () => {
+    await navigator.clipboard?.writeText(pingUrl);
+    toast.success('Ping address copied');
+  };
 
   return (
     <div>
@@ -144,7 +158,19 @@ function ServiceDetail() {
             <StatusBadge status={service.currentStatus} />
             <SslBadge expiresAt={service.sslExpiresAt} />
           </div>
-          <p className="page-sub">{service.url}</p>
+          <p className="page-sub">
+            {service.type === 'heartbeat' ? 'Heartbeat monitor' : service.url}
+          </p>
+          {(service.tags?.length > 0 || service.type !== 'http') && (
+            <div className="chip-row">
+              {service.type !== 'http' && <span className="chip">{service.type}</span>}
+              {service.tags.map((tag) => (
+                <span key={tag} className="chip">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="row">
           <button
@@ -169,6 +195,30 @@ function ServiceDetail() {
       </div>
 
       <ErrorMessage message={error} onRetry={load} />
+
+      {service.underMaintenance && (
+        <div className="banner warn" role="status">
+          <Wrench size={18} /> Under scheduled maintenance. Checks, incidents and alerts
+          are paused.
+        </div>
+      )}
+
+      {service.type === 'heartbeat' && (
+        <section className="panel">
+          <h2>Ping address</h2>
+          <p className="muted small">
+            Call this address from your cron job when it finishes. A missing ping marks
+            the service down.
+          </p>
+          <div className="copy-box">
+            <code>{pingUrl}</code>
+            <button type="button" className="btn btn-small" onClick={copyPingUrl}>
+              <Copy size={14} /> Copy
+            </button>
+          </div>
+          <div className="code-block">{`# crontab: run a backup every night and ping when it succeeds\n0 2 * * * /usr/local/bin/backup.sh && curl -fsS ${pingUrl}`}</div>
+        </section>
+      )}
 
       <div className="cards">
         <div className="card tone-up">
@@ -268,6 +318,7 @@ function ServiceDetail() {
                     <td>{formatDate(check.checkedAt)}</td>
                     <td>
                       <StatusBadge status={check.status} />
+                      {check.slow && <span className="badge badge-warn">Slow</span>}
                     </td>
                     <td>{check.statusCode ?? '-'}</td>
                     <td className="mono">{formatMs(check.responseTimeMs)}</td>
