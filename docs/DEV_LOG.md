@@ -19,6 +19,11 @@ Real bugs and decisions, recorded as they happened.
   VM in this setup. I tried pinning an older mongod (7.0.14) and sharing typed arrays from the outer realm; neither fixed it.
 - **Fix:** Use mongoose 8 (driver 6) and mongodb-memory-server 10. All tests connect and pass.
 
+### Bug 3: 14 incident tests failed with "Name must be at least 2 characters"
+- **Symptom:** After adding the incidents tests, every test in that file failed in `beforeEach`.
+- **Cause:** The test data used service names `'A'` and `'B'`, which break the model rule (name 2-60 chars). The model was right, the test data was wrong.
+- **Fix:** Renamed them to `Alpha` and `Bravo`.
+
 ## Decisions
 - Plain JavaScript (CommonJS), no TypeScript, to keep the code easy to explain.
 - Layering: route -> controller -> service -> model. Simple CRUD stays in the controller; check and incident logic lives in `services/`.
