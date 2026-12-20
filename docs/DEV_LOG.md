@@ -39,6 +39,11 @@ Real bugs and decisions, recorded as they happened.
 - **Cause:** The Mongo volume was created by the first version of the app, which had a unique index on `url` alone (`url_1`). The new schema uses `{ owner, url }`, but Mongoose never drops old indexes, so an old service without an owner still blocked the URL for everyone.
 - **Fix:** `syncIndexes()` now runs on startup (`config/db.js`) and drops indexes that are not in the schemas. Covered by `tests/db.test.js`, which recreates the old index first.
 
+### Bug 7: a healthy big website was reported DOWN
+- **Symptom:** Found when I added 17 real websites. `https://www.cloudflare.com` showed DOWN with `ERR_BAD_RESPONSE: maxContentLength size ... exceeded`, and an incident was opened, although the site answered 200.
+- **Cause:** The check downloaded the whole body with axios `maxContentLength` of 1 MB, so a larger page made axios throw, and every error becomes DOWN. The body is only needed for keyword checks.
+- **Fix:** The response is now streamed. Without a keyword check the stream is closed straight after the headers; with one, only the first 1 MB is read. Response time is now the time to the first response headers. Four tests in `batch5.test.js` (5 MB page is UP, keyword in the first MB is found, keyword after 1 MB is missing, wrong status still DOWN). The false incident resolved by itself on the next check.
+
 ## Decisions
 - Plain JavaScript (CommonJS), no TypeScript, to keep the code easy to explain.
 - Layering: route -> controller -> service -> model. Simple CRUD stays in the controller; check and incident logic lives in `services/`.

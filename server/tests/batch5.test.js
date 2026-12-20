@@ -707,3 +707,74 @@ describe('authService wiring', () => {
     expect(me.body.data.twoFactorEnabled).toBe(false);
   });
 });
+
+describe('large response bodies', () => {
+  const { Readable } = require('stream');
+  const bigStream = (bytes) => {
+    const chunk = Buffer.alloc(64 * 1024, 'a');
+    let sent = 0;
+    return new Readable({
+      read() {
+        if (sent >= bytes) return this.push(null);
+        sent += chunk.length;
+        return this.push(chunk);
+      },
+    });
+  };
+
+  it('a healthy page bigger than 1 MB is UP, not DOWN', async () => {
+    const service = await createService({
+      name: 'Huge page',
+      url: 'https://big.example.com',
+    });
+    const stream = bigStream(5 * 1024 * 1024);
+    axios.request.mockResolvedValue({ status: 200, data: stream });
+    const { check } = await checkService.performCheck(service);
+    expect(check.status).toBe('UP');
+    expect(stream.destroyed).toBe(true); // we stop downloading, we do not read 5 MB
+  });
+
+  it('keyword checks read the start of a big page and still find the word', async () => {
+    const service = await createService({
+      name: 'Keyword big',
+      url: 'https://kw.example.com',
+      keywordMode: 'contains',
+      keyword: 'Welcome',
+    });
+    axios.request.mockResolvedValue({
+      status: 200,
+      data: Readable.from([
+        Buffer.from('<h1>Welcome</h1>'),
+        Buffer.alloc(3 * 1024 * 1024, 'x'),
+      ]),
+    });
+    const { check } = await checkService.performCheck(service);
+    expect(check.status).toBe('UP');
+  });
+
+  it('a keyword past the first 1 MB is reported as missing', async () => {
+    const service = await createService({
+      name: 'Keyword late',
+      url: 'https://late.example.com',
+      keywordMode: 'contains',
+      keyword: 'Welcome',
+    });
+    axios.request.mockResolvedValue({
+      status: 200,
+      data: Readable.from([Buffer.alloc(2 * 1024 * 1024, 'x'), Buffer.from('Welcome')]),
+    });
+    const { check } = await checkService.performCheck(service);
+    expect(check.status).toBe('DOWN');
+    expect(check.error).toMatch(/not found/);
+  });
+
+  it('still reports a wrong status code on a streamed response', async () => {
+    const service = await createService({
+      name: 'Wrong code',
+      url: 'https://wc.example.com',
+    });
+    axios.request.mockResolvedValue({ status: 500, data: Readable.from(['oops']) });
+    const { check } = await checkService.performCheck(service);
+    expect(check).toMatchObject({ status: 'DOWN', statusCode: 500 });
+  });
+});

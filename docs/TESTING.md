@@ -2,7 +2,7 @@
 
 ## Automated
 ```
-cd server && npm test            # Jest + Supertest + mongodb-memory-server (408 tests)
+cd server && npm test            # Jest + Supertest + mongodb-memory-server (412 tests)
 cd server && npm run test:coverage
 cd client && npm test            # Vitest + React Testing Library (140 tests)
 ```

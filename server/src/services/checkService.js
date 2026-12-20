@@ -34,6 +34,42 @@ const keywordProblem = (service, body) => {
   return null;
 };
 
+const MAX_BODY_BYTES = 1024 * 1024;
+const BODY_READ_TIMEOUT_MS = 10 * 1000;
+
+// Reads at most 1 MB of a response stream, then stops. A huge page is a healthy page, so the
+// size of the body must never turn a check DOWN. (Plain strings are returned as they are.)
+const readBody = (stream) =>
+  new Promise((resolve) => {
+    if (!stream || typeof stream.on !== 'function') {
+      return resolve(typeof stream === 'string' ? stream : '');
+    }
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    };
+    const timer = setTimeout(() => {
+      stream.destroy();
+      finish();
+    }, BODY_READ_TIMEOUT_MS);
+    stream.on('data', (chunk) => {
+      // Keep exactly the first MAX_BODY_BYTES, even if more chunks arrive before destroy().
+      if (size >= MAX_BODY_BYTES) return;
+      const room = MAX_BODY_BYTES - size;
+      chunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
+      size += chunk.length;
+      if (size >= MAX_BODY_BYTES) stream.destroy();
+    });
+    stream.on('end', finish);
+    stream.on('close', finish);
+    stream.on('error', finish);
+  });
+
 // Sends one HTTP request and describes the outcome. Never throws: failures become DOWN.
 const requestService = async (service) => {
   const startedAt = Date.now();
@@ -49,9 +85,8 @@ const requestService = async (service) => {
       timeout: service.timeoutSeconds * 1000,
       validateStatus: () => true, // we judge the status code ourselves
       maxRedirects: 5,
-      maxContentLength: 1024 * 1024,
-      responseType: 'text',
-      transformResponse: [(data) => data],
+      // Stream the body: we only read it when a keyword check needs it.
+      responseType: 'stream',
     });
     const responseTimeMs = Date.now() - startedAt;
     const base = { statusCode: response.status, responseTimeMs };
@@ -62,7 +97,11 @@ const requestService = async (service) => {
         error: `Expected status ${service.expectedStatus} but got ${response.status}`,
       };
     }
-    const problem = keywordProblem(service, response.data);
+    let body = '';
+    if (service.keyword && service.keywordMode) body = await readBody(response.data);
+    else if (response.data && typeof response.data.destroy === 'function')
+      response.data.destroy();
+    const problem = keywordProblem(service, body);
     return { ...base, status: problem ? 'DOWN' : 'UP', error: problem };
   } catch (err) {
     const detail = err.code ? `${err.code}: ${err.message}` : err.message;

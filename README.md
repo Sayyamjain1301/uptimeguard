@@ -276,7 +276,7 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 408 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Backend: 412 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
 - Frontend: 140 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
@@ -314,7 +314,8 @@ Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 
 - No password reset by email or email verification. Changing the password does sign out other devices; tokens otherwise last 7 days.
 - SSRF protection checks the hostname only, not the resolved IP, so DNS rebinding is not covered. Redirects are followed (max 5) without re-checking the target.
-- No quiet hours, on-call schedules or SMS/phone alerts. Escalation is one step (one extra contact).
+- No on-call schedules or SMS/phone alerts. Escalation is one step (one extra contact). Quiet hours only mute reminders.
+- Keyword checks look at the first 1 MB of the response. Response time is measured up to the first response headers.
 - Checks run from one location (no multi-region confirmation). No ICMP ping monitor (needs raw sockets).
 - Request headers are stored as plain text in the database (they can contain tokens). Use a dedicated read-only token.
 - The scheduler runs inside the API process, so running several API instances would check each service several times. A hung check also keeps the scheduler's `isRunning` lock (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.
