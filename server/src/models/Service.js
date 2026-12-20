@@ -80,6 +80,8 @@ const serviceSchema = new mongoose.Schema(
     // Public services appear on the owner's public status page.
     isPublic: { type: Boolean, default: false },
     sslExpiresAt: { type: Date, default: null },
+    domainExpiresAt: { type: Date, default: null },
+    domainCheckedAt: { type: Date, default: null },
     sslCheckedAt: { type: Date, default: null },
     currentStatus: { type: String, enum: ['UP', 'DOWN', 'UNKNOWN'], default: 'UNKNOWN' },
     lastCheckedAt: { type: Date, default: null },

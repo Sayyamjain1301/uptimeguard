@@ -115,5 +115,6 @@ module.exports = {
   listForOwner,
   removeById,
   notifyIncident,
+  sendMail,
   notifyUpdate,
 };

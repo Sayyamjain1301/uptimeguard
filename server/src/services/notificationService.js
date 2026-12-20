@@ -97,6 +97,25 @@ const readSecret = async (service) => {
   return (withSecret && withSecret.webhookSecret) || '';
 };
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// One retry for failures that may pass on their own: no response at all, 5xx, or 429.
+// A 4xx answer (wrong URL, bad token) would fail again, so it is not retried.
+const isRetryable = (err) => {
+  const status = err.response && err.response.status;
+  return !status || status >= 500 || status === 429;
+};
+
+const postWithRetry = async (url, body, headers) => {
+  try {
+    await axios.post(url, body, { timeout: 5000, headers });
+  } catch (err) {
+    if (!isRetryable(err)) throw err;
+    await sleep(Number(process.env.WEBHOOK_RETRY_DELAY_MS ?? 1500));
+    await axios.post(url, body, { timeout: 5000, headers });
+  }
+};
+
 const sendWebhook = async (url, service, event, incident) => {
   // Re-check at send time: the saved URL could have been stored before a rule change.
   if (!allowPrivateUrls() && isPrivateUrl(url)) {
@@ -115,7 +134,7 @@ const sendWebhook = async (url, service, event, incident) => {
     headers['X-UptimeGuard-Signature'] =
       `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
   }
-  await axios.post(url, body, { timeout: 5000, headers });
+  await postWithRetry(url, body, headers);
 };
 
 const sendEmail = async (to, service, event, incident) => {

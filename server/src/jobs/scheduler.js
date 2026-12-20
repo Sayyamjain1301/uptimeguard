@@ -3,6 +3,7 @@ const Service = require('../models/Service');
 const checkService = require('../services/checkService');
 const heartbeatService = require('../services/heartbeatService');
 const { runIncidentJobs } = require('./incidentJobs');
+const { runWeeklyDigests } = require('../services/digestService');
 const logger = require('../utils/logger');
 
 const MAX_CONCURRENT_CHECKS = 10;
@@ -56,6 +57,9 @@ const startScheduler = () => {
   const task = cron.schedule('* * * * *', async () => {
     await runDueChecks();
     await runIncidentJobs();
+    await runWeeklyDigests().catch((err) =>
+      logger.error(`Digest run failed: ${err.message}`)
+    );
   });
   logger.info('Scheduler started (every minute)');
   return task;

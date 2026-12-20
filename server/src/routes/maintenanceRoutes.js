@@ -5,6 +5,7 @@ const validate = require('../middleware/validate');
 const { idParam } = require('./validators/commonValidators');
 
 const router = express.Router();
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 const createBody = [
@@ -25,7 +26,20 @@ const createBody = [
     .withMessage('End must be after the start')
     .bail()
     .custom((endsAt, { req }) => endsAt - req.body.startsAt <= MAX_WINDOW_MS)
-    .withMessage('A maintenance window can last at most 30 days'),
+    .withMessage('A maintenance window can last at most 30 days')
+    .bail()
+    .custom((endsAt, { req }) => {
+      // A repeating window must be shorter than its period, or occurrences would overlap.
+      const limit = { daily: DAY_MS, weekly: 7 * DAY_MS }[req.body.repeat];
+      return !limit || endsAt - req.body.startsAt < limit;
+    })
+    .withMessage(
+      'A repeating window must be shorter than one day (daily) or one week (weekly)'
+    ),
+  body('repeat')
+    .optional()
+    .isIn(['none', 'daily', 'weekly'])
+    .withMessage('Repeat must be none, daily or weekly'),
   body('services')
     .optional()
     .isArray({ max: 100 })

@@ -137,17 +137,36 @@ const createService = asyncHandler(async (req, res) => {
 // Pause, resume or delete several services in one request. Ids owned by someone else are
 // simply not matched, so they can never be touched.
 const bulkAction = asyncHandler(async (req, res) => {
-  const { action, ids } = req.body;
+  const { action, ids, tag } = req.body;
   const owned = await Service.find({ _id: { $in: ids }, owner: req.userId }).select(
     '_id'
   );
   const ownedIds = owned.map((s) => s._id);
+  let affected = ownedIds.length;
   if (action === 'delete') {
     await Promise.all([
       Check.deleteMany({ service: { $in: ownedIds } }),
       Incident.deleteMany({ service: { $in: ownedIds } }),
     ]);
     await Service.deleteMany({ _id: { $in: ownedIds }, owner: req.userId });
+  } else if (action === 'tag') {
+    // A service holds at most 5 tags: those that are full or already tagged are left alone.
+    const res2 = await Service.updateMany(
+      {
+        _id: { $in: ownedIds },
+        owner: req.userId,
+        tags: { $ne: tag },
+        'tags.4': { $exists: false },
+      },
+      { $addToSet: { tags: tag } }
+    );
+    affected = res2.modifiedCount;
+  } else if (action === 'untag') {
+    const res2 = await Service.updateMany(
+      { _id: { $in: ownedIds }, owner: req.userId, tags: tag },
+      { $pull: { tags: tag } }
+    );
+    affected = res2.modifiedCount;
   } else {
     await Service.updateMany(
       { _id: { $in: ownedIds }, owner: req.userId },
@@ -157,10 +176,10 @@ const bulkAction = asyncHandler(async (req, res) => {
   auditService.record(
     req.userId,
     `service.bulk_${action}`,
-    `${ownedIds.length} services`,
+    `${affected} services`,
     req.ip
   );
-  res.json({ success: true, data: { action, affected: ownedIds.length } });
+  res.json({ success: true, data: { action, affected } });
 });
 
 // Settings only: no ids, status, history or signing secrets, so the file is safe to share.

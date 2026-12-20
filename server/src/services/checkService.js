@@ -7,12 +7,14 @@ const subscriberService = require('./subscriberService');
 const maintenanceService = require('./maintenanceService');
 const heartbeatService = require('./heartbeatService');
 const sslService = require('./sslService');
+const domainService = require('./domainService');
 const tcpService = require('./tcpService');
 const { parseTcpTarget } = require('../utils/targets');
 const logger = require('../utils/logger');
 
 const MAX_ERROR_LENGTH = 300;
 const SSL_RECHECK_MS = 6 * 60 * 60 * 1000;
+const DOMAIN_RECHECK_MS = 24 * 60 * 60 * 1000;
 
 const buildRequestHeaders = (service) => ({
   'User-Agent': 'UptimeGuard/1.0',
@@ -103,6 +105,24 @@ const readCertificate = async (service) => {
   };
 };
 
+// Domain registration changes even more rarely: look once a day. Heartbeats have no hostname.
+const readDomain = async (service) => {
+  const enabled = process.env.DOMAIN_CHECK_ENABLED !== 'false';
+  const stale =
+    !service.domainCheckedAt || Date.now() - service.domainCheckedAt > DOMAIN_RECHECK_MS;
+  if (!enabled || !stale || service.type === 'heartbeat') return {};
+  let hostname;
+  try {
+    hostname = new URL(service.url).hostname;
+  } catch {
+    return {};
+  }
+  return {
+    domainExpiresAt: await domainService.getDomainExpiry(hostname),
+    domainCheckedAt: new Date(),
+  };
+};
+
 // Saves a check result, updates the service and opens/closes incidents and alerts.
 const recordResult = async (service, result) => {
   const previousStatus = service.currentStatus;
@@ -128,6 +148,7 @@ const recordResult = async (service, result) => {
       lastResponseTimeMs: check.responseTimeMs,
       lastCheckSlow: slow,
       ...(await readCertificate(service)),
+      ...(await readDomain(service)),
     },
     { new: true }
   );

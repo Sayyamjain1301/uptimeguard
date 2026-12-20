@@ -31,6 +31,23 @@ const registerBody = [
 const loginBody = [
   email,
   body('password').isString().notEmpty().withMessage('Password is required'),
+  body('code')
+    .optional()
+    .isString()
+    .matches(/^\d{6}$/)
+    .withMessage('Enter the 6 digit code from your authenticator app'),
+];
+
+const codeBody = [
+  body('code')
+    .isString()
+    .matches(/^\d{6}$/)
+    .withMessage('Enter the 6 digit code from your authenticator app'),
+];
+
+const disableTwoFactorBody = [
+  body('password').isString().notEmpty().withMessage('Enter your password'),
+  ...codeBody,
 ];
 
 const profileBody = [
@@ -64,6 +81,18 @@ const profileBody = [
     .trim()
     .matches(/^(#[0-9a-fA-F]{6})?$/)
     .withMessage('Colour must look like #4f46e5, or be empty'),
+  body('weeklyDigest')
+    .optional()
+    .isBoolean({ strict: true })
+    .withMessage('weeklyDigest must be true or false'),
+  body('statusSlug')
+    .optional()
+    .isString()
+    .trim()
+    .matches(/^[a-z0-9][a-z0-9-]{2,29}$/)
+    .withMessage(
+      'Use 3-30 lowercase letters, digits or dashes, starting with a letter or digit'
+    ),
 ];
 
 const passwordBody = [
@@ -83,4 +112,12 @@ const deleteBody = [
   body('password').isString().notEmpty().withMessage('Enter your password'),
 ];
 
-module.exports = { registerBody, loginBody, profileBody, passwordBody, deleteBody };
+module.exports = {
+  codeBody,
+  disableTwoFactorBody,
+  registerBody,
+  loginBody,
+  profileBody,
+  passwordBody,
+  deleteBody,
+};

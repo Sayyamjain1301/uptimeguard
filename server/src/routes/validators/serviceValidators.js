@@ -220,8 +220,17 @@ const snoozeBody = [
 
 const bulkBody = [
   body('action')
-    .isIn(['pause', 'resume', 'delete'])
-    .withMessage('Action must be pause, resume or delete'),
+    .isIn(['pause', 'resume', 'delete', 'tag', 'untag'])
+    .withMessage('Action must be pause, resume, delete, tag or untag'),
+  body('tag')
+    .if(body('action').isIn(['tag', 'untag']))
+    .isString()
+    .trim()
+    .matches(TAG_PATTERN)
+    .withMessage(
+      'Tags are 2-20 characters: letters, digits, spaces, dashes or underscores'
+    )
+    .customSanitizer((value) => value.toLowerCase()),
   body('ids')
     .isArray({ min: 1, max: 100 })
     .withMessage('Select between 1 and 100 services'),

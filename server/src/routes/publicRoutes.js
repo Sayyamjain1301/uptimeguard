@@ -9,7 +9,7 @@ const subscriberService = require('../services/subscriberService');
 const router = express.Router();
 
 const slug = param('slug')
-  .matches(/^[a-z0-9]{10}$/)
+  .matches(/^[a-z0-9][a-z0-9-]{2,29}$/)
   .withMessage('Invalid status page address');
 const token = param('token')
   .matches(/^[a-f0-9]{40}$/)
@@ -38,6 +38,32 @@ router.get(
     );
     const feed = await publicStatusService.getRssFeed(req.params.slug, siteUrl);
     res.type('application/rss+xml; charset=utf-8').send(feed);
+  })
+);
+
+// Small SVG badge for READMEs and websites. Other sites must be allowed to embed it.
+router.get(
+  '/status/:slug/badge.svg',
+  slug,
+  validate,
+  asyncHandler(async (req, res) => {
+    const svg = await publicStatusService.getBadge(req.params.slug);
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.set('Cache-Control', 'public, max-age=60');
+    res.type('image/svg+xml').send(svg);
+  })
+);
+
+router.get(
+  '/status/:slug/incidents/:id',
+  slug,
+  param('id').isMongoId().withMessage('Invalid incident id'),
+  validate,
+  asyncHandler(async (req, res) => {
+    res.json({
+      success: true,
+      data: await publicStatusService.getPublicIncident(req.params.slug, req.params.id),
+    });
   })
 );
 

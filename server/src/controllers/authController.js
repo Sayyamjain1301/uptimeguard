@@ -1,3 +1,4 @@
+const digestService = require('../services/digestService');
 const dataExportService = require('../services/dataExportService');
 const asyncHandler = require('../utils/asyncHandler');
 const authService = require('../services/authService');
@@ -9,12 +10,39 @@ const register = asyncHandler(async (req, res) => {
 
 const login = asyncHandler(async (req, res) => {
   const result = await authService.login(req.body);
-  auditService.record(result.user.id, 'auth.login', result.user.email, req.ip);
+  if (!result.twoFactorRequired) {
+    auditService.record(result.user.id, 'auth.login', result.user.email, req.ip);
+  }
   res.json({ success: true, data: result });
 });
 
 const me = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await authService.getUser(req.userId) });
+});
+
+const startTwoFactor = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await authService.startTwoFactor(req.userId) });
+});
+
+const enableTwoFactor = asyncHandler(async (req, res) => {
+  const user = await authService.enableTwoFactor(req.userId, req.body.code);
+  auditService.record(req.userId, 'twofactor.enabled', '', req.ip);
+  res.json({ success: true, data: user });
+});
+
+const disableTwoFactor = asyncHandler(async (req, res) => {
+  const user = await authService.disableTwoFactor(
+    req.userId,
+    req.body.password,
+    req.body.code
+  );
+  auditService.record(req.userId, 'twofactor.disabled', '', req.ip);
+  res.json({ success: true, data: user });
+});
+
+const sendDigest = asyncHandler(async (req, res) => {
+  const sent = await digestService.sendNow(req.userId);
+  res.json({ success: true, data: sent });
 });
 
 const exportMe = asyncHandler(async (req, res) => {
@@ -41,6 +69,10 @@ const deleteMe = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  startTwoFactor,
+  enableTwoFactor,
+  disableTwoFactor,
+  sendDigest,
   exportMe,
   register,
   login,

@@ -106,14 +106,12 @@ describe('quiet hours', () => {
   });
 
   it('rejects hours outside 0-23', async () => {
-    const res = await http
-      .post('/api/services')
-      .send({
-        name: 'Bad hours',
-        url: 'https://b.com',
-        quietHoursStart: 24,
-        quietHoursEnd: 1,
-      });
+    const res = await http.post('/api/services').send({
+      name: 'Bad hours',
+      url: 'https://b.com',
+      quietHoursStart: 24,
+      quietHoursEnd: 1,
+    });
     expect(res.status).toBe(400);
   });
 });
@@ -214,7 +212,7 @@ describe('alert delivery log', () => {
   it('records sent, failed and skipped alerts on the incident', async () => {
     const service = await hooked({ alertEmail: 'oncall@example.com' });
     const incident = await Incident.create({ service: service._id });
-    axios.post.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    axios.post.mockRejectedValue(new Error('connect ECONNREFUSED'));
     await notificationService.notifyIncident(service, 'opened', incident);
     const saved = await Incident.findById(incident._id);
     const web = saved.deliveries.find((d) => d.channel === 'webhook');

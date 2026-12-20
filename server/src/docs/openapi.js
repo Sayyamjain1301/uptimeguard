@@ -541,6 +541,77 @@ const openapi = {
         },
       },
     },
+    '/api/auth/2fa/setup': {
+      post: {
+        tags: ['Account'],
+        summary:
+          'Start two-factor setup: returns the secret and an otpauth link (login token only)',
+        security: secured,
+        responses: { 200: ok('{ secret, otpauthUrl }'), 409: ok('Already on') },
+      },
+    },
+    '/api/auth/2fa/enable': {
+      post: {
+        tags: ['Account'],
+        summary: 'Switch two-factor login on with the first valid 6 digit code',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['code'],
+            properties: { code: { type: 'string' } },
+          }),
+        },
+        responses: { 200: ok('The updated user'), 401: errors[401] },
+      },
+    },
+    '/api/auth/2fa/disable': {
+      post: {
+        tags: ['Account'],
+        summary: 'Switch two-factor login off. Needs your password and a valid code.',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['password', 'code'],
+            properties: { password: { type: 'string' }, code: { type: 'string' } },
+          }),
+        },
+        responses: { 200: ok('The updated user'), 400: errors[400], 401: errors[401] },
+      },
+    },
+    '/api/auth/digest/send': {
+      post: {
+        tags: ['Account'],
+        summary: 'Email yourself the weekly summary now (needs SMTP)',
+        security: secured,
+        responses: { 200: ok('{ sent: true }'), 503: ok('Email is not enabled') },
+      },
+    },
+    '/api/public/status/{slug}/badge.svg': {
+      get: {
+        tags: ['Public'],
+        summary: 'SVG badge with the overall status, embeddable on other sites',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('SVG image'), 404: errors[404] },
+      },
+    },
+    '/api/public/status/{slug}/incidents/{id}': {
+      get: {
+        tags: ['Public'],
+        summary:
+          'One incident of a public service (updates and postmortem, no private notes)',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+          idParam,
+        ],
+        responses: { 200: ok('{ pageName, incident }'), 404: errors[404] },
+      },
+    },
     '/api/audit': {
       get: {
         tags: ['Audit'],

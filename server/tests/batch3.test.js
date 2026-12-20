@@ -446,6 +446,6 @@ describe('RSS feed of the status page', () => {
     expect((await request(app).get('/api/public/status/abcdefghij/rss')).status).toBe(
       404
     );
-    expect((await request(app).get('/api/public/status/nope/rss')).status).toBe(400);
+    expect((await request(app).get('/api/public/status/No!/rss')).status).toBe(400);
   });
 });
