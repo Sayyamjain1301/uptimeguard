@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { addIncidentNote, getErrorMessage } from '../api/client';
+import { useToast } from '../context/ToastContext';
 import { formatDate, formatDuration } from '../utils/format';
 import ErrorMessage from './ErrorMessage';
 import StatusBadge from './StatusBadge';
 
 function IncidentCard({ incident, onUpdated }) {
+  const toast = useToast();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -22,6 +24,7 @@ function IncidentCard({ incident, onUpdated }) {
       const updated = await addIncidentNote(incident._id, trimmed);
       setText('');
       onUpdated(updated);
+      toast.success('Note added');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -30,9 +33,11 @@ function IncidentCard({ incident, onUpdated }) {
   };
 
   return (
-    <div className="incident">
+    <div className={`incident ${incident.status === 'OPEN' ? 'is-open' : ''}`}>
       <div className="incident-head">
-        <strong>{incident.service?.name || 'Deleted service'}</strong>
+        <span className="incident-title">
+          {incident.service?.name || 'Deleted service'}
+        </span>
         <StatusBadge status={incident.status} />
       </div>
       <div className="muted small">
@@ -41,14 +46,16 @@ function IncidentCard({ incident, onUpdated }) {
           ` - resolved ${formatDate(incident.resolvedAt)} (${formatDuration(incident.durationSeconds)})`}
       </div>
       <div className="small">Reason: {incident.reason || '-'}</div>
-      <ul className="notes">
-        {incident.notes.map((note) => (
-          <li key={note._id}>
-            {note.text}{' '}
-            <span className="muted small">({formatDate(note.createdAt)})</span>
-          </li>
-        ))}
-      </ul>
+      {incident.notes.length > 0 && (
+        <ul className="notes">
+          {incident.notes.map((note) => (
+            <li key={note._id}>
+              {note.text}{' '}
+              <span className="muted small">({formatDate(note.createdAt)})</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="note-form" onSubmit={handleSubmit}>
         <input
           aria-label="Add a note"

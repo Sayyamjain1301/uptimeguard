@@ -1,0 +1,60 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import {
+  clearToken,
+  getMe,
+  getToken,
+  loginUser,
+  registerUser,
+  setToken,
+  setUnauthorizedHandler,
+} from '../api/client';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  // While a saved token is being checked we do not know yet if the user is logged in.
+  const [loading, setLoading] = useState(() => Boolean(getToken()));
+
+  const logout = useCallback(() => {
+    clearToken();
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    if (!getToken()) return;
+    getMe()
+      .then(setUser)
+      .catch(clearToken)
+      .finally(() => setLoading(false));
+  }, [logout]);
+
+  const authenticate = useCallback(async (request, body) => {
+    const { user: loggedIn, token } = await request(body);
+    setToken(token);
+    setUser(loggedIn);
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      login: (body) => authenticate(loginUser, body),
+      register: (body) => authenticate(registerUser, body),
+      logout,
+    }),
+    [user, loading, authenticate, logout]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export const useAuth = () => useContext(AuthContext);

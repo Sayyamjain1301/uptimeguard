@@ -1,3 +1,5 @@
+import { RefreshCw } from 'lucide-react';
+
 function ErrorMessage({ message, onRetry }) {
   if (!message) return null;
   return (
@@ -5,7 +7,7 @@ function ErrorMessage({ message, onRetry }) {
       <span>{message}</span>
       {onRetry && (
         <button type="button" className="btn btn-small" onClick={onRetry}>
-          Retry
+          <RefreshCw size={14} /> Retry
         </button>
       )}
     </div>

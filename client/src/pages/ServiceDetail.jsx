@@ -1,47 +1,76 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  ArrowLeft,
+  Clock,
+  Gauge,
+  Pencil,
+  Play,
+  ShieldCheck,
+  Trash2,
+  Activity,
+} from 'lucide-react';
+import {
   deleteService,
   getChecks,
   getErrorMessage,
   getIncidents,
   getService,
   getUptime,
+  getUptimeHistory,
   runCheck,
   updateService,
 } from '../api/client';
+import ConfirmDialog from '../components/ConfirmDialog';
+import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
 import IncidentCard from '../components/IncidentCard';
-import Loader from '../components/Loader';
+import Modal from '../components/Modal';
 import ResponseChart from '../components/ResponseChart';
 import ServiceForm from '../components/ServiceForm';
+import { PageSkeleton } from '../components/Skeleton';
+import SslBadge from '../components/SslBadge';
 import StatusBadge from '../components/StatusBadge';
-import { formatDate, formatMs, formatPercent } from '../utils/format';
+import UptimeBar from '../components/UptimeBar';
+import { useToast } from '../context/ToastContext';
+import {
+  averageUptime,
+  daysUntil,
+  formatDate,
+  formatMs,
+  formatPercent,
+  formatRelative,
+} from '../utils/format';
 
 function ServiceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [service, setService] = useState(null);
   const [checks, setChecks] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [uptime, setUptime] = useState(null);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [svc, recent, list, stats] = await Promise.all([
+      const [svc, recent, list, stats, days] = await Promise.all([
         getService(id),
         getChecks(id, 50),
-        getIncidents({ service: id }),
+        getIncidents({ service: id, limit: 20 }),
         getUptime(id, 24),
+        getUptimeHistory(id, 90),
       ]);
       setService(svc);
       setChecks(recent);
-      setIncidents(list);
+      setIncidents(list.data);
       setUptime(stats);
+      setHistory(days);
       setError('');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -57,10 +86,13 @@ function ServiceDetail() {
   const handleCheck = async () => {
     setChecking(true);
     try {
-      await runCheck(id);
+      const { check } = await runCheck(id);
+      toast[check.status === 'UP' ? 'success' : 'error'](
+        check.status === 'UP' ? 'Service is up' : `Service is down: ${check.error}`
+      );
       await load();
     } catch (err) {
-      setError(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     } finally {
       setChecking(false);
     }
@@ -69,16 +101,18 @@ function ServiceDetail() {
   const handleUpdate = async (values) => {
     await updateService(id, values);
     setEditing(false);
+    toast.success('Changes saved');
     await load();
   };
 
   const handleDelete = async () => {
-    if (!window.confirm(`Delete "${service.name}" and all its history?`)) return;
     try {
       await deleteService(id);
+      toast.success('Service deleted');
       navigate('/');
     } catch (err) {
-      setError(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
+      setConfirmDelete(false);
     }
   };
 
@@ -86,7 +120,7 @@ function ServiceDetail() {
     setIncidents((list) => list.map((i) => (i._id === updated._id ? updated : i)));
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <PageSkeleton />;
   if (!service) {
     return (
       <div>
@@ -96,66 +130,99 @@ function ServiceDetail() {
     );
   }
 
+  const sslDays = daysUntil(service.sslExpiresAt);
+
   return (
     <div>
-      <Link to="/">&larr; Back to dashboard</Link>
-      <div className="page-head">
+      <Link to="/" className="row small">
+        <ArrowLeft size={14} /> Back to dashboard
+      </Link>
+      <div className="page-head" style={{ marginTop: 12 }}>
         <div>
-          <h1>{service.name}</h1>
-          <div className="muted">{service.url}</div>
+          <div className="row">
+            <h1>{service.name}</h1>
+            <StatusBadge status={service.currentStatus} />
+            <SslBadge expiresAt={service.sslExpiresAt} />
+          </div>
+          <p className="page-sub">{service.url}</p>
         </div>
-        <div className="actions">
+        <div className="row">
           <button
             type="button"
             className="btn btn-primary"
             onClick={handleCheck}
             disabled={checking}
           >
-            {checking ? 'Checking...' : 'Check now'}
+            <Play size={15} /> {checking ? 'Checking...' : 'Check now'}
           </button>
-          <button type="button" className="btn" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Cancel edit' : 'Edit'}
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            <Pencil size={15} /> Edit
           </button>
-          <button type="button" className="btn btn-danger" onClick={handleDelete}>
-            Delete
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 size={15} /> Delete
           </button>
         </div>
       </div>
 
       <ErrorMessage message={error} onRetry={load} />
 
-      {editing && (
-        <section className="panel">
-          <h2>Edit service</h2>
-          <ServiceForm
-            initialValues={service}
-            submitLabel="Save changes"
-            onSubmit={handleUpdate}
-            onCancel={() => setEditing(false)}
-          />
-        </section>
-      )}
-
       <div className="cards">
-        <div className="card">
-          <StatusBadge status={service.currentStatus} />
-          <div className="card-label">Current status</div>
-        </div>
-        <div className="card">
-          <div className="card-value">{formatPercent(uptime?.uptimePercent)}</div>
-          <div className="card-label">Uptime (24h)</div>
-        </div>
-        <div className="card">
-          <div className="card-value">{formatMs(uptime?.avgResponseTimeMs)}</div>
-          <div className="card-label">Avg response (24h)</div>
-        </div>
-        <div className="card">
-          <div className="card-value small-value">
-            {formatDate(service.lastCheckedAt)}
+        <div className="card tone-up">
+          <div className="card-icon">
+            <Activity size={22} />
           </div>
-          <div className="card-label">Last checked</div>
+          <div>
+            <div className="card-value">{formatPercent(uptime?.uptimePercent)}</div>
+            <div className="card-label">Uptime (24h)</div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-icon">
+            <Gauge size={22} />
+          </div>
+          <div>
+            <div className="card-value">{formatMs(uptime?.avgResponseTimeMs)}</div>
+            <div className="card-label">Avg response (24h)</div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-icon">
+            <Clock size={22} />
+          </div>
+          <div>
+            <div className="card-value small-value">
+              {formatRelative(service.lastCheckedAt)}
+            </div>
+            <div className="card-label">
+              Last checked, every {service.intervalMinutes} min
+            </div>
+          </div>
+        </div>
+        <div className={`card ${sslDays !== null && sslDays <= 30 ? 'tone-warn' : ''}`}>
+          <div className="card-icon">
+            <ShieldCheck size={22} />
+          </div>
+          <div>
+            <div className="card-value small-value">
+              {sslDays === null ? 'n/a' : sslDays < 0 ? 'Expired' : `${sslDays} days`}
+            </div>
+            <div className="card-label">SSL certificate</div>
+          </div>
         </div>
       </div>
+
+      <section className="panel">
+        <h2>Uptime, last 90 days: {formatPercent(averageUptime(history))}</h2>
+        <UptimeBar days={history} />
+        <div className="uptime-scale">
+          <span>90 days ago</span>
+          <span>Today</span>
+        </div>
+      </section>
 
       <section className="panel">
         <h2>Response time</h2>
@@ -165,7 +232,9 @@ function ServiceDetail() {
       <section className="panel">
         <h2>Incidents</h2>
         {incidents.length === 0 ? (
-          <p className="empty">No incidents for this service.</p>
+          <EmptyState icon={ShieldCheck} title="No incidents">
+            This service has not had any downtime.
+          </EmptyState>
         ) : (
           incidents.map((incident) => (
             <IncidentCard
@@ -180,7 +249,7 @@ function ServiceDetail() {
       <section className="panel">
         <h2>Recent checks</h2>
         {checks.length === 0 ? (
-          <p className="empty">No checks recorded yet.</p>
+          <p className="muted">No checks recorded yet.</p>
         ) : (
           <div className="table-wrap">
             <table className="table">
@@ -201,7 +270,7 @@ function ServiceDetail() {
                       <StatusBadge status={check.status} />
                     </td>
                     <td>{check.statusCode ?? '-'}</td>
-                    <td>{formatMs(check.responseTimeMs)}</td>
+                    <td className="mono">{formatMs(check.responseTimeMs)}</td>
                     <td className="small">{check.error || '-'}</td>
                   </tr>
                 ))}
@@ -210,6 +279,25 @@ function ServiceDetail() {
           </div>
         )}
       </section>
+
+      {editing && (
+        <Modal title="Edit service" onClose={() => setEditing(false)}>
+          <ServiceForm
+            initialValues={service}
+            submitLabel="Save changes"
+            onSubmit={handleUpdate}
+            onCancel={() => setEditing(false)}
+          />
+        </Modal>
+      )}
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Delete service?"
+          message={`"${service.name}" and all its checks and incidents will be permanently deleted.`}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
     </div>
   );
 }

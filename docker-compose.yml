@@ -19,6 +19,14 @@ services:
       MONGO_URI: mongodb://mongo:27017/uptimeguard
       CLIENT_ORIGIN: http://localhost:${WEB_PORT:-8080}
       ALLOW_PRIVATE_URLS: "false"
+      # Change this for anything beyond a local demo.
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me}
+      # Optional email alerts (leave empty to disable).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-UptimeGuard <alerts@uptimeguard.local>}
     ports:
       - "${API_PORT:-5000}:5000"
     depends_on:

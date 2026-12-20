@@ -1,7 +1,7 @@
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -11,7 +11,10 @@ import {
 function ResponseChart({ checks }) {
   // Checks arrive newest first; the chart reads left (old) to right (new).
   const data = [...checks].reverse().map((check) => ({
-    time: new Date(check.checkedAt).toLocaleTimeString(),
+    time: new Date(check.checkedAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
     responseTimeMs: check.responseTimeMs,
   }));
 
@@ -21,20 +24,33 @@ function ResponseChart({ checks }) {
   return (
     <div className="chart" data-testid="response-chart">
       <ResponsiveContainer width="100%" height={260}>
-        <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="time" minTickGap={30} />
-          <YAxis unit=" ms" width={70} />
-          <Tooltip />
-          <Line
+        <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id="rt" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+          <XAxis dataKey="time" minTickGap={30} stroke="var(--muted)" fontSize={12} />
+          <YAxis unit=" ms" width={70} stroke="var(--muted)" fontSize={12} />
+          <Tooltip
+            contentStyle={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+            }}
+          />
+          <Area
             type="monotone"
             dataKey="responseTimeMs"
             name="Response time (ms)"
-            stroke="#2563eb"
-            dot={false}
+            stroke="var(--primary)"
+            strokeWidth={2}
+            fill="url(#rt)"
             connectNulls={false}
           />
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   );

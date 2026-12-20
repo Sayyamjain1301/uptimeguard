@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Activity, AlertTriangle, CheckCircle2, Moon, Sun, XCircle } from 'lucide-react';
+import { getErrorMessage, getPublicStatus } from '../api/client';
+import ErrorMessage from '../components/ErrorMessage';
+import { PageSkeleton } from '../components/Skeleton';
+import StatusBadge from '../components/StatusBadge';
+import UptimeBar from '../components/UptimeBar';
+import useTheme from '../hooks/useTheme';
+import { formatDate, formatDuration, formatPercent } from '../utils/format';
+
+const BANNERS = {
+  operational: { text: 'All systems operational', Icon: CheckCircle2 },
+  partial_outage: { text: 'Some systems are having problems', Icon: AlertTriangle },
+  major_outage: { text: 'Major outage', Icon: XCircle },
+  no_services: { text: 'No services to show yet', Icon: Activity },
+};
+
+// Public page: no login. Anyone with the link can see it.
+function StatusPage() {
+  const { slug } = useParams();
+  const { theme, toggle } = useTheme();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      getPublicStatus(slug)
+        .then((result) => !cancelled && (setData(result), setError('')))
+        .catch((err) => !cancelled && setError(getErrorMessage(err)));
+    load();
+    const timer = setInterval(load, 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [slug]);
+
+  if (error && !data) {
+    return (
+      <div className="status-wrap">
+        <ErrorMessage message={error} />
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="status-wrap">
+        <PageSkeleton />
+      </div>
+    );
+  }
+
+  const { text, Icon } = BANNERS[data.overallStatus];
+
+  return (
+    <div className="status-wrap">
+      <div className="status-top">
+        <div>
+          <h1>{data.name}</h1>
+          <p className="page-sub">Service status</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-icon"
+          aria-label="Toggle theme"
+          onClick={toggle}
+        >
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+      </div>
+
+      <div className={`status-banner ${data.overallStatus}`} role="status">
+        <Icon size={26} /> {text}
+      </div>
+
+      {data.services.length > 0 && (
+        <section className="panel">
+          {data.services.map((service) => (
+            <div className="status-service" key={service.name}>
+              <div className="status-service-head">
+                <strong>{service.name}</strong>
+                <span className="row">
+                  <span className="muted small mono">
+                    {formatPercent(service.uptimePercent)} uptime
+                  </span>
+                  <StatusBadge status={service.currentStatus} />
+                </span>
+              </div>
+              <UptimeBar days={service.days} />
+              <div className="uptime-scale">
+                <span>90 days ago</span>
+                <span>Today</span>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="panel">
+        <h2>Recent incidents</h2>
+        {data.incidents.length === 0 ? (
+          <p className="muted">No incidents in the last 14 days.</p>
+        ) : (
+          data.incidents.map((incident) => (
+            <div
+              key={`${incident.service}-${incident.startedAt}`}
+              className={`incident ${incident.status === 'OPEN' ? 'is-open' : ''}`}
+            >
+              <div className="incident-head">
+                <span className="incident-title">{incident.service}</span>
+                <StatusBadge status={incident.status} />
+              </div>
+              <div className="muted small">
+                Started {formatDate(incident.startedAt)}
+                {incident.resolvedAt &&
+                  ` - resolved ${formatDate(incident.resolvedAt)} (${formatDuration(incident.durationSeconds)})`}
+              </div>
+            </div>
+          ))
+        )}
+      </section>
+      <p className="footer">Powered by UptimeGuard</p>
+    </div>
+  );
+}
+
+export default StatusPage;

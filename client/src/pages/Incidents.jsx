@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { getErrorMessage, getIncidents } from '../api/client';
+import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
 import IncidentCard from '../components/IncidentCard';
-import Loader from '../components/Loader';
+import Pagination from '../components/Pagination';
+import { PageSkeleton } from '../components/Skeleton';
 
 const FILTERS = [
   { label: 'All', value: '' },
@@ -12,21 +15,27 @@ const FILTERS = [
 
 function Incidents() {
   const [incidents, setIncidents] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [filter, setFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setIncidents(await getIncidents(filter ? { status: filter } : {}));
+      const params = { page, limit: 10 };
+      if (filter) params.status = filter;
+      const result = await getIncidents(params);
+      setIncidents(result.data);
+      setMeta(result.meta);
       setError('');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, page]);
 
   useEffect(() => {
     load();
@@ -39,16 +48,21 @@ function Incidents() {
   return (
     <div>
       <div className="page-head">
-        <h1>Incidents</h1>
-        <div className="tabs" role="tablist">
+        <div>
+          <h1>Incidents</h1>
+          <p className="page-sub">Every outage, with notes on the cause and the fix.</p>
+        </div>
+        <div className="segmented" role="tablist" aria-label="Filter incidents">
           {FILTERS.map((item) => (
             <button
               key={item.label}
               type="button"
               role="tab"
               aria-selected={filter === item.value}
-              className={`btn ${filter === item.value ? 'btn-primary' : ''}`}
-              onClick={() => setFilter(item.value)}
+              onClick={() => {
+                setFilter(item.value);
+                setPage(1);
+              }}
             >
               {item.label}
             </button>
@@ -58,11 +72,15 @@ function Incidents() {
 
       <ErrorMessage message={error} onRetry={load} />
       {loading ? (
-        <Loader />
+        <PageSkeleton />
       ) : (
         <section className="panel">
           {incidents.length === 0 ? (
-            <p className="empty">No incidents found.</p>
+            <EmptyState icon={ShieldCheck} title="No incidents found">
+              {filter === 'OPEN'
+                ? 'Everything is running smoothly.'
+                : 'Nothing to show here yet.'}
+            </EmptyState>
           ) : (
             incidents.map((incident) => (
               <IncidentCard
@@ -72,6 +90,7 @@ function Incidents() {
               />
             ))
           )}
+          <Pagination meta={meta} onChange={setPage} />
         </section>
       )}
     </div>

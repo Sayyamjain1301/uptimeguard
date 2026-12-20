@@ -1,14 +1,50 @@
 import axios from 'axios';
 
+const TOKEN_KEY = 'uptimeguard_token';
+
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
   timeout: 15000,
 });
 
-// The API wraps every success response as { success, data }.
-const unwrap = (request) => request.then((res) => res.data.data);
+// ----- Login token handling -----
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
-export const getServices = (params) => unwrap(http.get('/services', { params }));
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+http.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// An expired or invalid token on a protected call logs the user out.
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isAuthCall = error.config?.url?.startsWith('/auth/');
+    if (error.response?.status === 401 && !isAuthCall) onUnauthorized();
+    return Promise.reject(error);
+  }
+);
+
+// The API wraps every success response as { success, data, meta? }.
+const unwrap = (request) => request.then((res) => res.data.data);
+const unwrapPaged = (request) =>
+  request.then((res) => ({ data: res.data.data, meta: res.data.meta }));
+
+// ----- Auth -----
+export const registerUser = (body) => unwrap(http.post('/auth/register', body));
+export const loginUser = (body) => unwrap(http.post('/auth/login', body));
+export const getMe = () => unwrap(http.get('/auth/me'));
+
+// ----- Services -----
+export const getServices = (params) => unwrapPaged(http.get('/services', { params }));
 export const getService = (id) => unwrap(http.get(`/services/${id}`));
 export const createService = (body) => unwrap(http.post('/services', body));
 export const updateService = (id, body) => unwrap(http.put(`/services/${id}`, body));
@@ -18,11 +54,17 @@ export const getChecks = (id, limit = 50) =>
   unwrap(http.get(`/services/${id}/checks`, { params: { limit } }));
 export const getUptime = (id, hours = 24) =>
   unwrap(http.get(`/services/${id}/uptime`, { params: { hours } }));
-export const getIncidents = (params) => unwrap(http.get('/incidents', { params }));
+export const getUptimeHistory = (id, days = 30) =>
+  unwrap(http.get(`/services/${id}/uptime-history`, { params: { days } }));
+
+// ----- Incidents, dashboard, public page -----
+export const getIncidents = (params) => unwrapPaged(http.get('/incidents', { params }));
 export const addIncidentNote = (id, text) =>
   unwrap(http.post(`/incidents/${id}/notes`, { text }));
 export const getSummary = () => unwrap(http.get('/dashboard/summary'));
+export const getPublicStatus = (slug) => unwrap(http.get(`/public/status/${slug}`));
 
+// ----- Error helpers -----
 // Turns any axios error into a message a user can read.
 export const getErrorMessage = (err) => {
   if (err.response?.data?.message) return err.response.data.message;
