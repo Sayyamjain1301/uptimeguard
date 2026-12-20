@@ -37,10 +37,14 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, [logout]);
 
+  // Returns { twoFactorRequired: true } when the account needs a code; the caller asks for it
+  // and calls again with the code. Otherwise the user is logged in.
   const authenticate = useCallback(async (request, body) => {
-    const { user: loggedIn, token } = await request(body);
-    setToken(token);
-    setUser(loggedIn);
+    const result = await request(body);
+    if (result.twoFactorRequired) return result;
+    setToken(result.token);
+    setUser(result.user);
+    return result;
   }, []);
 
   const value = useMemo(

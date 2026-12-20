@@ -165,9 +165,18 @@ reminders. `409` if it is already acknowledged or resolved. The incident then ha
 - Public status data now has `announcement`, `accent` and a `group` per service.
 - `GET /api/auth/me/export` (login token only) downloads all your data.
 
+## Batch 5 endpoints
+- Login: `POST /api/auth/login` takes an optional `code`. With two-factor on and no code the answer is `{ twoFactorRequired: true }` (no token). A wrong or reused code is `401`.
+- `POST /api/auth/2fa/setup` -> `{ secret, otpauthUrl }`; `POST /api/auth/2fa/enable` `{ code }`; `POST /api/auth/2fa/disable` `{ password, code }`. Login token only.
+- `POST /api/auth/digest/send` emails you the weekly summary now (`503` without SMTP). `PUT /api/auth/me` accepts `weeklyDigest` and `statusSlug`.
+- Services have `domainExpiresAt` (looked up through rdap.org at most once a day; `DOMAIN_CHECK_ENABLED=false` turns it off).
+- `POST /api/maintenance` accepts `repeat: "none" | "daily" | "weekly"` (a repeating window must be shorter than its period).
+- `POST /api/services/bulk` also takes `action: "tag" | "untag"` with `tag`.
+- `GET /api/public/status/:slug/badge.svg` and `GET /api/public/status/:slug/incidents/:id`.
+
 ## Activity log
 `GET /api/audit?page=1&limit=25` -> your own entries, newest first: `{ action, target, ip, createdAt }`.
-Actions: `service.snoozed|unsnoozed`, `service.bulk_pause|bulk_resume|bulk_delete`, `service.imported`, `incident.postmortem`, `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,
+Actions: `twofactor.enabled|disabled`, `service.snoozed|unsnoozed`, `service.bulk_pause|bulk_resume|bulk_delete`, `service.imported`, `incident.postmortem`, `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,
 `apikey.created|deleted`, `password.changed`, `profile.updated`, `subscriber.removed`. Entries are deleted after 90 days.
 
 ## Status page subscribers

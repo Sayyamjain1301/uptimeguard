@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Pause,
@@ -6,11 +6,13 @@ import {
   Plus,
   Search,
   Server,
+  Tag,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
   bulkServices,
+  bulkTag,
   createService,
   deleteService,
   exportServices,
@@ -128,6 +130,46 @@ function Dashboard() {
     setSelected((list) =>
       services.every((s) => list.includes(s._id)) ? [] : services.map((s) => s._id)
     );
+
+  const searchRef = useRef(null);
+
+  // Keyboard shortcuts: "/" jumps to search, "n" opens the add dialog. Ignored while typing.
+  useEffect(() => {
+    const onKey = (event) => {
+      const el = document.activeElement;
+      const typing =
+        el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === '/') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === 'n') {
+        event.preventDefault();
+        setShowForm(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const runBulkTag = async (action) => {
+    const value = window.prompt(
+      action === 'tag'
+        ? 'Tag to add to the selected services'
+        : 'Tag to remove from the selected services'
+    );
+    if (!value || !value.trim()) return;
+    try {
+      const { affected } = await bulkTag(action, selected, value.trim());
+      toast.success(
+        `${action === 'tag' ? 'Tagged' : 'Untagged'} ${affected} service${affected === 1 ? '' : 's'}`
+      );
+      setSelected([]);
+      await load();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
 
   const runBulk = async (action) => {
     try {
@@ -258,8 +300,9 @@ function Dashboard() {
           <div className="search">
             <Search size={16} />
             <input
+              ref={searchRef}
               aria-label="Search services"
-              placeholder="Search by name"
+              placeholder="Search by name (press /)"
               value={search}
               onChange={(event) => changeFilter(setSearch)(event.target.value)}
             />
@@ -321,6 +364,20 @@ function Dashboard() {
               onClick={() => runBulk('resume')}
             >
               <Play size={14} /> Resume
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => runBulkTag('tag')}
+            >
+              <Tag size={14} /> Add tag
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => runBulkTag('untag')}
+            >
+              Remove tag
             </button>
             <button
               type="button"

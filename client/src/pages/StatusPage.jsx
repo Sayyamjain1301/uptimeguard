@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -183,6 +183,9 @@ function StatusPage() {
               <Wrench size={18} />
               <span>
                 <strong>{window.title}</strong> {window.active ? '(in progress)' : ''}
+                {window.repeat && window.repeat !== 'none'
+                  ? ` (repeats ${window.repeat})`
+                  : ''}
                 <br />
                 <span className="small">
                   {formatDate(window.startsAt)} to {formatDate(window.endsAt)}. Affects:{' '}
@@ -236,7 +239,15 @@ function StatusPage() {
               className={`incident ${incident.status === 'OPEN' ? 'is-open' : ''}`}
             >
               <div className="incident-head">
-                <span className="incident-title">{incident.service}</span>
+                <span className="incident-title">
+                  {incident.id ? (
+                    <Link to={`/status/${slug}/incidents/${incident.id}`}>
+                      {incident.service}
+                    </Link>
+                  ) : (
+                    incident.service
+                  )}
+                </span>
                 <StatusBadge status={incident.status} />
               </div>
               <div className="muted small">

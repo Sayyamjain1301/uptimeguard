@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, Mail, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   changePassword,
   deleteAccount,
+  badgeUrl,
   deleteSubscriber,
+  disableTwoFactor,
+  enableTwoFactor,
   exportMyData,
   getErrorMessage,
   getFieldErrors,
   getSubscribers,
+  sendDigestNow,
+  startTwoFactor,
   updateProfile,
 } from '../api/client';
 import ErrorMessage from '../components/ErrorMessage';
@@ -27,6 +32,8 @@ function ProfileSection() {
     statusDescription: user.statusDescription || '',
     statusAnnouncement: user.statusAnnouncement || '',
     statusAccent: user.statusAccent || '',
+    statusSlug: user.statusSlug || '',
+    weeklyDigest: Boolean(user.weeklyDigest),
   });
   const [error, setError] = useState('');
   const [errors, setErrors] = useState({});
@@ -93,6 +100,21 @@ function ProfileSection() {
           />
         </div>
         <div className="form-row">
+          <label htmlFor="statusSlug">Status page address</label>
+          <input
+            id="statusSlug"
+            name="statusSlug"
+            value={values.statusSlug}
+            onChange={handleChange}
+            aria-invalid={Boolean(errors.statusSlug)}
+          />
+          <span className="hint">
+            3-30 lowercase letters, digits or dashes. Your public page lives at /status/
+            {values.statusSlug || 'your-name'}. Changing it breaks the old link.
+          </span>
+          {errors.statusSlug && <span className="field-error">{errors.statusSlug}</span>}
+        </div>
+        <div className="form-row">
           <label htmlFor="statusAnnouncement">Status page announcement</label>
           <input
             id="statusAnnouncement"
@@ -134,6 +156,20 @@ function ProfileSection() {
             <span className="field-error">{errors.statusAccent}</span>
           )}
         </div>
+        <div className="form-row form-row-inline">
+          <input
+            id="weeklyDigest"
+            name="weeklyDigest"
+            type="checkbox"
+            checked={values.weeklyDigest}
+            onChange={(event) =>
+              setValues((prev) => ({ ...prev, weeklyDigest: event.target.checked }))
+            }
+          />
+          <label htmlFor="weeklyDigest">
+            Email me a weekly summary (Mondays, 08:00 UTC)
+          </label>
+        </div>
         <ErrorMessage message={error} />
         <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
           <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -141,6 +177,158 @@ function ProfileSection() {
           </button>
         </div>
       </form>
+    </section>
+  );
+}
+
+function BadgeSection() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const snippet = `![status](${badgeUrl(user.statusSlug)})`;
+  const sendNow = async () => {
+    try {
+      await sendDigestNow();
+      toast.success('Summary sent to your email');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+  return (
+    <section className="panel">
+      <h2>Status badge and summary email</h2>
+      <p className="muted small">
+        Show your live status in a README or website. Paste this Markdown:
+      </p>
+      <div className="copy-box">
+        <img src={badgeUrl(user.statusSlug)} alt="Current status badge" height="20" />
+        <code>{snippet}</code>
+      </div>
+      <p className="muted small" style={{ marginTop: 14 }}>
+        Want to see the weekly summary now?
+      </p>
+      <button type="button" className="btn" onClick={sendNow}>
+        <Mail size={16} /> Email me the summary now
+      </button>
+    </section>
+  );
+}
+
+function TwoFactorSection() {
+  const { user, setUserData } = useAuth();
+  const toast = useToast();
+  const [setup, setSetup] = useState(null);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action, success) => {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      toast.success(success);
+      setCode('');
+      setPassword('');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const begin = () =>
+    run(async () => setSetup(await startTwoFactor()), 'Scan or enter the key below');
+  const enable = (event) => {
+    event.preventDefault();
+    return run(async () => {
+      setUserData(await enableTwoFactor(code.trim()));
+      setSetup(null);
+    }, 'Two-factor login is on');
+  };
+  const disable = (event) => {
+    event.preventDefault();
+    return run(
+      async () => setUserData(await disableTwoFactor(password, code.trim())),
+      'Two-factor login is off'
+    );
+  };
+
+  return (
+    <section className="panel">
+      <h2>
+        <ShieldCheck size={18} style={{ verticalAlign: '-3px' }} /> Two-factor login
+      </h2>
+      {user.twoFactorEnabled ? (
+        <form className="form" onSubmit={disable} style={{ maxWidth: 420 }}>
+          <p className="muted small">
+            On. Logging in needs a code from your authenticator app. To turn it off enter
+            your password and a current code.
+          </p>
+          <div className="form-row">
+            <label htmlFor="tfPassword">Password</label>
+            <input
+              id="tfPassword"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+          <div className="form-row">
+            <label htmlFor="tfCode">Authentication code</label>
+            <input
+              id="tfCode"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          </div>
+          <ErrorMessage message={error} />
+          <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+            <button type="submit" className="btn btn-danger" disabled={busy}>
+              Turn off two-factor
+            </button>
+          </div>
+        </form>
+      ) : setup ? (
+        <form className="form" onSubmit={enable} style={{ maxWidth: 520 }}>
+          <p className="muted small">
+            In your authenticator app (Google Authenticator, 1Password, Authy...) add an
+            account with this key, then enter the 6 digit code it shows.
+          </p>
+          <div className="copy-box">
+            <code aria-label="Setup key">{setup.secret}</code>
+          </div>
+          <div className="form-row">
+            <label htmlFor="tfCode">Authentication code</label>
+            <input
+              id="tfCode"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          </div>
+          <ErrorMessage message={error} />
+          <div className="form-actions" style={{ justifyContent: 'flex-start' }}>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              Turn on two-factor
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="muted small">
+            Add a second step at login: a 6 digit code from an authenticator app.
+          </p>
+          <ErrorMessage message={error} />
+          <button type="button" className="btn" onClick={begin} disabled={busy}>
+            Set up two-factor login
+          </button>
+        </>
+      )}
     </section>
   );
 }
@@ -407,6 +595,8 @@ function Account() {
       </div>
       <ProfileSection />
       <PasswordSection />
+      <TwoFactorSection />
+      <BadgeSection />
       <DataSection />
       <SubscribersSection />
       <DangerSection />

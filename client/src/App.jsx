@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
+import PublicIncident from './pages/PublicIncident';
 import ProtectedRoute from './components/ProtectedRoute';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
@@ -20,6 +21,7 @@ function App() {
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/register" element={<AuthPage mode="register" />} />
       <Route path="/status/:slug" element={<StatusPage />} />
+      <Route path="/status/:slug/incidents/:id" element={<PublicIncident />} />
       <Route path="/subscribe/confirm/:token" element={<ConfirmSubscription />} />
       <Route path="/unsubscribe/:token" element={<Unsubscribe />} />
       <Route

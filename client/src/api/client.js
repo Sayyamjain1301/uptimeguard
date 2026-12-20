@@ -73,6 +73,16 @@ export const importServices = (services) =>
 export const snoozeService = (id, minutes) =>
   unwrap(http.post(`/services/${id}/snooze`, { minutes }));
 export const exportMyData = () => unwrap(http.get('/auth/me/export'));
+export const startTwoFactor = () => unwrap(http.post('/auth/2fa/setup'));
+export const enableTwoFactor = (code) => unwrap(http.post('/auth/2fa/enable', { code }));
+export const disableTwoFactor = (password, code) =>
+  unwrap(http.post('/auth/2fa/disable', { password, code }));
+export const sendDigestNow = () => unwrap(http.post('/auth/digest/send'));
+export const getPublicIncident = (slug, id) =>
+  unwrap(http.get(`/public/status/${slug}/incidents/${id}`));
+export const badgeUrl = (slug) => `${API_BASE}/public/status/${slug}/badge.svg`;
+export const bulkTag = (action, ids, tag) =>
+  unwrap(http.post('/services/bulk', { action, ids, tag }));
 export const getTags = () => unwrap(http.get('/services/tags'));
 export const testAlert = (id) => unwrap(http.post(`/services/${id}/test-alert`));
 

@@ -59,6 +59,18 @@ email, and shows everything on a dashboard and on a shareable public status page
 - **Postmortems** on resolved incidents, shown on the public status page.
 - **RSS feed** of the status page: `/api/public/status/<slug>/rss`.
 
+**Security, reach and polish (batch 5)**
+- **Two-factor login (TOTP)** with any authenticator app. Codes work once only (replay protection); turning it off needs password and code. Implemented from RFC 6238 and checked against its test vectors.
+- **Domain expiry** next to the SSL date (public RDAP lookup, once a day, warns under 30 days).
+- **Recurring maintenance** (daily or weekly, UTC) in addition to one-time windows.
+- **Weekly summary email** (Mondays 08:00 UTC, opt in) and an "email me now" button. Needs SMTP.
+- **Status badge** (SVG) for READMEs and websites: `/api/public/status/<slug>/badge.svg`.
+- **Shareable incident pages** (`/status/<slug>/incidents/<id>`), linked from the status page and the RSS feed.
+- **Custom status page address** (3-30 lowercase letters, digits, dashes).
+- **Bulk add or remove a tag** on selected services.
+- **Webhook retry:** one retry after a network error, 5xx or 429 (never after a 4xx).
+- **Keyboard shortcuts** on the dashboard: `/` search, `n` new service.
+
 **Alert control (batch 4)**
 - **Snooze alerts** for 1, 8 or 24 hours (checks and incidents keep running; test alerts still send).
 - **Quiet hours** per service (UTC): no reminders in the window, the first alert still goes out.
@@ -250,6 +262,10 @@ Open the app, click **Create an account**, then **Add service**.
 |---|---|
 | ![Bulk](docs/screenshots/dashboard-bulk.png) | ![Import](docs/screenshots/import-result.png) |
 
+| Recurring maintenance | Incident page and badge |
+|---|---|
+| ![Maintenance](docs/screenshots/maintenance.png) | ![Incident](docs/screenshots/incident-page.png) ![Badge](docs/screenshots/status-badge.png) |
+
 | Login | Mobile |
 |---|---|
 | ![Login](docs/screenshots/login.png) | ![Mobile](docs/screenshots/dashboard-mobile.png) |
@@ -260,8 +276,8 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 339 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
-- Frontend: 123 tests (Vitest, React Testing Library).
+- Backend: 386 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Frontend: 140 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
   with no console errors.

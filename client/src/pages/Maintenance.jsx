@@ -35,6 +35,7 @@ function MaintenanceForm({ services, onSubmit, onCancel }) {
     title: '',
     startsAt: localInput(1),
     endsAt: localInput(2),
+    repeat: 'none',
   });
   const [selected, setSelected] = useState([]);
   const [errors, setErrors] = useState({});
@@ -72,6 +73,7 @@ function MaintenanceForm({ services, onSubmit, onCancel }) {
         startsAt: toIso(values.startsAt),
         endsAt: toIso(values.endsAt),
         services: selected,
+        repeat: values.repeat,
       });
     } catch (err) {
       setErrors(getFieldErrors(err));
@@ -106,6 +108,17 @@ function MaintenanceForm({ services, onSubmit, onCancel }) {
       <div className="form-grid">
         {row('startsAt', 'Starts', { type: 'datetime-local' })}
         {row('endsAt', 'Ends', { type: 'datetime-local' })}
+      </div>
+      <div className="form-row">
+        <label htmlFor="repeat">Repeat</label>
+        <select id="repeat" name="repeat" value={values.repeat} onChange={handleChange}>
+          <option value="none">Does not repeat</option>
+          <option value="daily">Every day at this time</option>
+          <option value="weekly">Every week on this day</option>
+        </select>
+        <span className="hint">
+          Repeating windows must be shorter than the repeat period (UTC).
+        </span>
       </div>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="form-section">Affected services</legend>
@@ -225,7 +238,10 @@ function Maintenance() {
               </thead>
               <tbody>
                 {windows.map((window) => {
-                  const state = stateOf(window);
+                  const state =
+                    window.repeat && window.repeat !== 'none'
+                      ? `repeats ${window.repeat}`
+                      : stateOf(window);
                   return (
                     <tr key={window._id}>
                       <td>{window.title}</td>

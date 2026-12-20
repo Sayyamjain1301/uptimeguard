@@ -7,6 +7,7 @@ import {
   Copy,
   CopyPlus,
   Gauge,
+  Globe,
   Pencil,
   Bell,
   BellOff,
@@ -180,6 +181,7 @@ function ServiceDetail() {
   }
 
   const sslDays = daysUntil(service.sslExpiresAt);
+  const domainDays = daysUntil(service.domainExpiresAt);
   const pingUrl = `${API_BASE}/heartbeat/${service.heartbeatToken}`;
 
   const copyPingUrl = async () => {
@@ -343,6 +345,25 @@ function ServiceDetail() {
             <div className="card-label">SSL certificate</div>
           </div>
         </div>
+        {service.type !== 'heartbeat' && (
+          <div
+            className={`card ${domainDays !== null && domainDays <= 30 ? 'tone-warn' : ''}`}
+          >
+            <div className="card-icon">
+              <Globe size={22} />
+            </div>
+            <div>
+              <div className="card-value small-value">
+                {domainDays === null
+                  ? 'n/a'
+                  : domainDays < 0
+                    ? 'Expired'
+                    : `${domainDays} days`}
+              </div>
+              <div className="card-label">Domain registration</div>
+            </div>
+          </div>
+        )}
       </div>
 
       <section className="panel">
