@@ -6,7 +6,7 @@ Code0 v2.3.5 (VS Code extension `frigga.code0`). Date: 20 Dec 2026.
 - Date/time: 20 Dec 2026
 - Task given to Code0: "Read checkService.js and incidentService.js. Explain how performCheck and handleCheckResult work together. Walk through UP -> DOWN -> UP, as I would in a viva."
 - What Code0 produced / how it helped: A plain-language walkthrough of the check, the status change and the incident open/resolve steps. No code changes.
-- What I independently verified: Compared the explanation with the code and with the incident tests (`incidentService.test.js`) that cover the same UP -> DOWN -> UP path. TODO (author): add anything you found wrong or unclear.
+- What I independently verified: Compared the explanation with the code and with the incident tests (`incidentService.test.js`) that cover the same UP -> DOWN -> UP path. Ran `incidentService.test.js` (UP -> DOWN opens one incident, repeated DOWN does not duplicate, DOWN -> UP resolves with a duration, second outage opens a new incident); all pass and match what Code0 explained. I found nothing wrong in the explanation.
 - Final outcome: Used the explanation to prepare my viva answers (see `docs/VIVA_QA.md`).
 
 ## Activity 2: Review validation and SSRF protection
@@ -20,7 +20,7 @@ Code0 v2.3.5 (VS Code extension `frigga.code0`). Date: 20 Dec 2026.
 - Date/time: 20 Dec 2026
 - Task given to Code0: "Read scheduler.js. What happens if a check takes longer than a minute? If two API instances run at once? Suggest the simplest improvement."
 - What Code0 produced / how it helped: Explanation of the `isRunning` guard, the batch loop and the limits when running several instances. No code changes.
-- What I independently verified: Matched the answer to the code and to my own README limitation that the scheduler runs inside the API process (several instances would check twice). TODO (author): add your own note.
+- What I independently verified: Matched the answer to the code and to my own README limitation that the scheduler runs inside the API process (several instances would check twice). Ran `scheduler.test.js` (due logic, error isolation, overlap guard); all pass. The answer matched the code: a second tick is skipped while `isRunning` is true, and nothing stops two API instances from checking the same service.
 - Final outcome: Confirmed my understanding for the viva. I kept the single-process design and listed multi-instance as future work.
 
 ## Activity 4: Find scheduler bugs and prove them with tests

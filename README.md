@@ -125,13 +125,13 @@ Environment variables are listed in `server/.env.example` and `client/.env.examp
 
 ## 8. Screenshots
 
-Images live in `docs/screenshots/`.
+Images live in `docs/screenshots/`. They were taken with seeded demo data (example.com URLs and generated check history) so the charts and incidents are visible; the app itself ran against a real API and database.
 
 | Dashboard | Service detail |
 |---|---|
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Service detail](docs/screenshots/service-detail.png) |
 
-| Incidents | Add service form |
+| Incidents | Add service form (validation errors) |
 |---|---|
 | ![Incidents](docs/screenshots/incidents.png) | ![Add service](docs/screenshots/add-service.png) |
 
