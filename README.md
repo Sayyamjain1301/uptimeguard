@@ -158,7 +158,7 @@ How I verified AI output: I ran lint and all tests after each change, ran the fu
 
 Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 
-1. **Explain the check and incident logic.** Asked for a viva-style walkthrough. Used it to prepare answers.
+1. **Explain the check and incident logic.** Asked for a plain-language walkthrough to confirm my understanding of the flow.
 2. **Review SSRF protection.** Code0 listed possible gaps. I tested each one: decimal/hex IPs were already safe, IPv6 private ranges were a real gap. I fixed them and also fixed `localhost.`, then added tests.
 3. **Explain the scheduler.** Confirmed the overlap guard and the multi-instance limit.
 4. **Find scheduler bugs.** Code0 wrote two tests. One bug is unlikely in practice (the model always sets an interval), the other (a hung check keeps the lock) is a real weakness listed in Known Limitations.
