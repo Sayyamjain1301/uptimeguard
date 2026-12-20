@@ -121,7 +121,7 @@ const openapi = {
           tags: { type: 'array', maxItems: 5, items: { type: 'string' } },
           alertWebhookType: {
             type: 'string',
-            enum: ['generic', 'slack', 'discord', 'teams'],
+            enum: ['generic', 'slack', 'discord', 'teams', 'telegram'],
             default: 'generic',
           },
           webhookSecret: {
@@ -215,6 +215,37 @@ const openapi = {
         security: secured,
         responses: { 200: ok('The logged-in user'), 401: errors[401] },
       },
+      put: {
+        tags: ['Account'],
+        summary: 'Update your name and the title/description of your public status page',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              statusTitle: { type: 'string', maxLength: 80 },
+              statusDescription: { type: 'string', maxLength: 300 },
+            },
+          }),
+        },
+        responses: { 200: ok('The updated user'), 400: errors[400] },
+      },
+      delete: {
+        tags: ['Account'],
+        summary: 'Delete your account and all its data. Needs your password.',
+        security: secured,
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['password'],
+            properties: { password: { type: 'string' } },
+          }),
+        },
+        responses: { 200: ok('Deleted'), 400: errors[400] },
+      },
     },
     '/api/services': {
       get: {
@@ -225,6 +256,11 @@ const openapi = {
           ...paging,
           query('status', { type: 'string', enum: ['UP', 'DOWN', 'UNKNOWN'] }),
           query('search', { type: 'string' }, 'Match on name'),
+          query(
+            'sort',
+            { type: 'string', enum: ['newest', 'oldest', 'name', 'status'] },
+            'Order of the list'
+          ),
         ],
         responses: { 200: ok('Services and paging meta'), 401: errors[401] },
       },
@@ -401,37 +437,79 @@ const openapi = {
         responses: { 200: ok('{ user, token } with a fresh token'), 400: errors[400] },
       },
     },
-    '/api/auth/me': {
-      put: {
-        tags: ['Account'],
-        summary: 'Update your name and the title/description of your public status page',
+    '/api/services/bulk': {
+      post: {
+        tags: ['Services'],
+        summary: 'Pause, resume or delete up to 100 services at once',
         security: secured,
         requestBody: {
           required: true,
           ...json({
             type: 'object',
+            required: ['action', 'ids'],
             properties: {
-              name: { type: 'string' },
-              statusTitle: { type: 'string', maxLength: 80 },
-              statusDescription: { type: 'string', maxLength: 300 },
+              action: { type: 'string', enum: ['pause', 'resume', 'delete'] },
+              ids: { type: 'array', items: { type: 'string' } },
             },
           }),
         },
-        responses: { 200: ok('The updated user'), 400: errors[400] },
+        responses: { 200: ok('{ action, affected }'), 400: errors[400] },
       },
-      delete: {
-        tags: ['Account'],
-        summary: 'Delete your account and all its data. Needs your password.',
+    },
+    '/api/services/export': {
+      get: {
+        tags: ['Services'],
+        summary: 'Download your monitor settings as JSON (no secrets, no history)',
+        security: secured,
+        responses: { 200: ok('{ version, exportedAt, services }'), 401: errors[401] },
+      },
+    },
+    '/api/services/import': {
+      post: {
+        tags: ['Services'],
+        summary:
+          'Create monitors from an export file. Invalid or duplicate rows are skipped and reported.',
         security: secured,
         requestBody: {
           required: true,
           ...json({
             type: 'object',
-            required: ['password'],
-            properties: { password: { type: 'string' } },
+            required: ['services'],
+            properties: { services: { type: 'array', items: { type: 'object' } } },
           }),
         },
-        responses: { 200: ok('Deleted'), 400: errors[400] },
+        responses: {
+          201: ok('{ created, skipped: [{ name, reason }] }'),
+          400: errors[400],
+        },
+      },
+    },
+    '/api/incidents/{id}/postmortem': {
+      put: {
+        tags: ['Incidents'],
+        summary:
+          'Write or clear the postmortem of a resolved incident (shown on the status page)',
+        security: secured,
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['text'],
+            properties: { text: { type: 'string', maxLength: 5000 } },
+          }),
+        },
+        responses: { 200: ok('The incident'), 409: ok('The incident is still open') },
+      },
+    },
+    '/api/public/status/{slug}/rss': {
+      get: {
+        tags: ['Public'],
+        summary: 'RSS 2.0 feed of recent incidents on a status page',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { 200: ok('RSS XML'), 404: errors[404] },
       },
     },
     '/api/audit': {

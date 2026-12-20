@@ -116,7 +116,19 @@ const acknowledge = async (id, ownerId, userId) => {
   return getIncident(id, ownerId);
 };
 
+// Written once the incident is over. An empty text clears it.
+const setPostmortem = async (id, ownerId, text) => {
+  const incident = await getIncident(id, ownerId);
+  if (incident.status !== 'RESOLVED')
+    throw new ApiError(409, 'Write the postmortem after the incident is resolved');
+  incident.postmortem = text;
+  incident.postmortemAt = text ? new Date() : null;
+  await incident.save();
+  return incident;
+};
+
 module.exports = {
+  setPostmortem,
   handleCheckResult,
   listIncidents,
   getIncident,

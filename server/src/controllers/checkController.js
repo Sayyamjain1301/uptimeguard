@@ -2,6 +2,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const checkService = require('../services/checkService');
 const statsService = require('../services/statsService');
 const { findServiceOrFail } = require('./serviceController');
+const { parsePagination, buildMeta } = require('../utils/pagination');
 
 const runCheck = asyncHandler(async (req, res) => {
   const service = await findServiceOrFail(req.params.id, req.userId);
@@ -11,9 +12,13 @@ const runCheck = asyncHandler(async (req, res) => {
 
 const listChecks = asyncHandler(async (req, res) => {
   const service = await findServiceOrFail(req.params.id, req.userId);
-  const limit = Number(req.query.limit) || 50;
-  const checks = await checkService.listChecks(service._id, limit);
-  res.json({ success: true, data: checks });
+  const paging = parsePagination(req.query, 50);
+  const { checks, total } = await checkService.listChecks(service._id, {
+    limit: paging.limit,
+    page: paging.page,
+    status: req.query.status,
+  });
+  res.json({ success: true, data: checks, meta: buildMeta(paging, total) });
 });
 
 const getUptime = asyncHandler(async (req, res) => {

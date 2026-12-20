@@ -4,21 +4,36 @@ const Incident = require('../models/Incident');
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// Nearest-rank percentile of a sorted list: p95 means "95% of checks were this fast or faster".
+const percentile = (sorted, p) =>
+  sorted.length ? sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)] : null;
+
 // Uptime = UP checks / all checks in the window. With no checks it is null ("unknown"),
 // because reporting 100% for a service that was never checked would be misleading.
 const getUptime = async (serviceId, hours) => {
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-  const [stats] = await Check.aggregate([
-    { $match: { service: serviceId, checkedAt: { $gte: since } } },
-    {
-      $group: {
-        _id: null,
-        total: { $sum: 1 },
-        up: { $sum: { $cond: [{ $eq: ['$status', 'UP'] }, 1, 0] } },
-        avgResponse: { $avg: '$responseTimeMs' },
+  const [[stats], times] = await Promise.all([
+    Check.aggregate([
+      { $match: { service: serviceId, checkedAt: { $gte: since } } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          up: { $sum: { $cond: [{ $eq: ['$status', 'UP'] }, 1, 0] } },
+          avgResponse: { $avg: '$responseTimeMs' },
+        },
       },
-    },
+    ]),
+    Check.find({
+      service: serviceId,
+      checkedAt: { $gte: since },
+      responseTimeMs: { $ne: null },
+    })
+      .select('responseTimeMs')
+      .limit(20000)
+      .lean(),
   ]);
+  const sorted = times.map((t) => t.responseTimeMs).sort((a, b) => a - b);
   if (!stats) {
     return {
       hours,
@@ -26,6 +41,8 @@ const getUptime = async (serviceId, hours) => {
       upChecks: 0,
       uptimePercent: null,
       avgResponseTimeMs: null,
+      p50ResponseTimeMs: null,
+      p95ResponseTimeMs: null,
     };
   }
   return {
@@ -34,6 +51,8 @@ const getUptime = async (serviceId, hours) => {
     upChecks: stats.up,
     uptimePercent: round2((stats.up / stats.total) * 100),
     avgResponseTimeMs: stats.avgResponse === null ? null : Math.round(stats.avgResponse),
+    p50ResponseTimeMs: percentile(sorted, 50),
+    p95ResponseTimeMs: percentile(sorted, 95),
   };
 };
 
@@ -204,4 +223,4 @@ const getSummary = async (ownerId) => {
   return { totalServices: total, up, down, unknown, openIncidents };
 };
 
-module.exports = { getUptime, getDailyUptime, getReport, getSummary };
+module.exports = { percentile, getUptime, getDailyUptime, getReport, getSummary };

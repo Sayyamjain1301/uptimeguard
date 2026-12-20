@@ -33,4 +33,14 @@ const updateBody = [
     .withMessage('Message must be 1-500 characters'),
 ];
 
-module.exports = { listIncidentsQuery, noteBody, updateBody };
+const postmortemBody = [
+  body('text')
+    .isString()
+    .withMessage('Postmortem text is required')
+    .bail()
+    .trim()
+    .isLength({ max: 5000 })
+    .withMessage('Postmortem must be at most 5000 characters'),
+];
+
+module.exports = { listIncidentsQuery, noteBody, updateBody, postmortemBody };

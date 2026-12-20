@@ -54,7 +54,7 @@ const serviceSchema = new mongoose.Schema(
     // How the webhook payload is shaped, and an optional secret used to sign it.
     alertWebhookType: {
       type: String,
-      enum: ['generic', 'slack', 'discord', 'teams'],
+      enum: ['generic', 'slack', 'discord', 'teams', 'telegram'],
       default: 'generic',
     },
     webhookSecret: { type: String, select: false, maxlength: 100 },

@@ -5,6 +5,11 @@ const listChecksQuery = [
     .optional()
     .isInt({ min: 1, max: 200 })
     .withMessage('Limit must be 1-200'),
+  query('page').optional().isInt({ min: 1 }).withMessage('Page must be 1 or more'),
+  query('status')
+    .optional()
+    .isIn(['UP', 'DOWN'])
+    .withMessage('Status must be UP or DOWN'),
 ];
 
 const uptimeQuery = [

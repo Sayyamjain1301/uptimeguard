@@ -169,7 +169,18 @@ const recordHeartbeat = async (service) => {
   return recordResult(fresh, heartbeatService.evaluate(fresh));
 };
 
-const listChecks = (serviceId, limit) =>
-  Check.find({ service: serviceId }).sort({ checkedAt: -1 }).limit(limit);
+// Newest first. `status` narrows to UP or DOWN checks; page/limit page through the history.
+const listChecks = async (serviceId, { limit = 50, page = 1, status } = {}) => {
+  const filter = { service: serviceId };
+  if (status) filter.status = status;
+  const [checks, total] = await Promise.all([
+    Check.find(filter)
+      .sort({ checkedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Check.countDocuments(filter),
+  ]);
+  return { checks, total };
+};
 
 module.exports = { performCheck, recordHeartbeat, listChecks };

@@ -10,6 +10,9 @@ const router = express.Router();
 
 router.get('/', validators.listQuery, validate, controller.listServices);
 router.get('/tags', controller.listTags);
+router.get('/export', controller.exportServices);
+router.post('/import', validators.importBody, validate, controller.importServices);
+router.post('/bulk', validators.bulkBody, validate, controller.bulkAction);
 router.post('/', validators.createService, validate, controller.createService);
 router.get('/:id', idParam, validate, controller.getService);
 router.put('/:id', idParam, validators.updateService, validate, controller.updateService);

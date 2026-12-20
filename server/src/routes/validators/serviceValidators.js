@@ -121,8 +121,8 @@ const serviceBody = (required) => {
       .withMessage('Alert email must be a valid email'),
     body('alertWebhookType')
       .optional()
-      .isIn(['generic', 'slack', 'discord', 'teams'])
-      .withMessage('Webhook format must be generic, slack, discord or teams'),
+      .isIn(['generic', 'slack', 'discord', 'teams', 'telegram'])
+      .withMessage('Webhook format must be generic, slack, discord, teams or telegram'),
     body('webhookSecret')
       .optional()
       .isString()
@@ -179,10 +179,32 @@ const listQuery = [
     .isLength({ max: 100 })
     .withMessage('Search is too long'),
   query('tag').optional().isString().isLength({ max: 20 }).withMessage('Tag is too long'),
+  query('sort')
+    .optional()
+    .isIn(['newest', 'oldest', 'name', 'status'])
+    .withMessage('Sort must be newest, oldest, name or status'),
+];
+
+const bulkBody = [
+  body('action')
+    .isIn(['pause', 'resume', 'delete'])
+    .withMessage('Action must be pause, resume or delete'),
+  body('ids')
+    .isArray({ min: 1, max: 100 })
+    .withMessage('Select between 1 and 100 services'),
+  body('ids.*').isMongoId().withMessage('Invalid service id'),
+];
+
+const importBody = [
+  body('services')
+    .isArray({ min: 1, max: 50 })
+    .withMessage('Import between 1 and 50 services at a time'),
 ];
 
 module.exports = {
   createService: serviceBody(true),
   updateService: serviceBody(false),
   listQuery,
+  bulkBody,
+  importBody,
 };

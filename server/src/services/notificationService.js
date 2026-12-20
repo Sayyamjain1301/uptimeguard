@@ -74,6 +74,9 @@ const shapePayload = (type, service, event, incident) => {
         title: payload.text,
         text: detail.replace(/\n/g, '  \n'),
       };
+    case 'telegram':
+      // The chat id travels in the webhook URL (?chat_id=...), the Bot API only needs the text.
+      return { text: `${payload.text}\n${detail}` };
     default:
       return payload;
   }

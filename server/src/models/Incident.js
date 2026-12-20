@@ -28,6 +28,9 @@ const incidentSchema = new mongoose.Schema(
     acknowledgedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     escalatedAt: { type: Date, default: null },
     lastReminderAt: { type: Date, default: null },
+    // Written after the incident is over: what happened, why, and what changes now.
+    postmortem: { type: String, default: '', maxlength: 5000 },
+    postmortemAt: { type: Date, default: null },
     notes: [noteSchema],
     updates: [updateSchema],
   },

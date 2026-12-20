@@ -71,12 +71,14 @@ const getStatusPage = async (slug) => {
       };
     }),
     incidents: incidents.map((incident) => ({
+      id: String(incident._id),
       service: incident.service.name,
       status: incident.status,
       reason: incident.reason,
       startedAt: incident.startedAt,
       resolvedAt: incident.resolvedAt,
       durationSeconds: incident.durationSeconds,
+      postmortem: incident.postmortem,
       updates: [...incident.updates]
         .sort((a, b) => b.createdAt - a.createdAt)
         .map((u) => ({ status: u.status, message: u.message, createdAt: u.createdAt })),
@@ -96,4 +98,43 @@ const getStatusPage = async (slug) => {
   };
 };
 
-module.exports = { getStatusPage };
+const xml = (text) =>
+  String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+// RSS 2.0 feed of recent incidents, so people can follow a status page in a feed reader.
+const getRssFeed = async (slug, siteUrl) => {
+  const page = await getStatusPage(slug);
+  const link = `${siteUrl}/status/${slug}`;
+  const items = page.incidents.map((incident) => {
+    const label = incident.status === 'OPEN' ? 'Ongoing' : 'Resolved';
+    const lines = [incident.reason];
+    incident.updates.forEach((u) =>
+      lines.push(`${u.status.toUpperCase()}: ${u.message}`)
+    );
+    if (incident.postmortem) lines.push(`Postmortem: ${incident.postmortem}`);
+    return `    <item>
+      <title>${xml(`[${label}] ${incident.service}`)}</title>
+      <link>${xml(link)}</link>
+      <guid isPermaLink="false">${xml(`${slug}-${incident.id}`)}</guid>
+      <pubDate>${new Date(incident.startedAt).toUTCString()}</pubDate>
+      <description>${xml(lines.join('\n'))}</description>
+    </item>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>${xml(page.name)} status</title>
+    <link>${xml(link)}</link>
+    <description>${xml(page.description || `Incidents for ${page.name}`)}</description>
+${items.join('\n')}
+  </channel>
+</rss>
+`;
+};
+
+module.exports = { getStatusPage, getRssFeed, xml };

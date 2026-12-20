@@ -4,6 +4,8 @@ const Incident = require('../models/Incident');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const crypto = require('crypto');
+const { validationResult } = require('express-validator');
+const validators = require('../routes/validators/serviceValidators');
 const { validateTarget } = require('../utils/targets');
 const maintenanceService = require('../services/maintenanceService');
 const notificationService = require('../services/notificationService');
@@ -60,6 +62,14 @@ const assertConsistent = (type, data) => {
   }
 };
 
+// Status sorts alphabetically on purpose: DOWN, then UNKNOWN, then UP puts problems first.
+const SORTS = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  name: { name: 1 },
+  status: { currentStatus: 1, name: 1 },
+};
+
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Only finds services owned by this user. Other users' ids look like "not found".
@@ -87,16 +97,20 @@ const listServices = asyncHandler(async (req, res) => {
   if (req.query.tag) filter.tags = req.query.tag.toLowerCase();
   const paging = parsePagination(req.query);
   const [services, total] = await Promise.all([
-    Service.find(filter).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
+    Service.find(filter)
+      .sort(SORTS[req.query.sort] || SORTS.newest)
+      .skip(paging.skip)
+      .limit(paging.limit),
     Service.countDocuments(filter),
   ]);
   const data = await markMaintenance(services, req.userId);
   res.json({ success: true, data, meta: buildMeta(paging, total) });
 });
 
-const createService = asyncHandler(async (req, res) => {
-  const type = req.body.type || 'http';
-  const data = pickAllowed(req.body);
+// Shared by "add service" and "import": checks the cross-field rules and saves the service.
+const createForOwner = async (ownerId, body) => {
+  const type = body.type || 'http';
+  const data = pickAllowed(body);
   assertConsistent(type, data);
   if (type === 'heartbeat') {
     // The URL of a heartbeat service is made up by us; the real address is /api/heartbeat/<token>.
@@ -104,9 +118,105 @@ const createService = asyncHandler(async (req, res) => {
     data.url = `heartbeat://${data.heartbeatToken}`;
   }
   data.webhookSecretSet = Boolean(data.webhookSecret);
-  const service = await Service.create({ ...data, type, owner: req.userId });
+  return Service.create({ ...data, type, owner: ownerId });
+};
+
+const createService = asyncHandler(async (req, res) => {
+  const service = await createForOwner(req.userId, req.body);
   auditService.record(req.userId, 'service.created', service.name, req.ip);
   res.status(201).json({ success: true, data: service });
+});
+
+// Pause, resume or delete several services in one request. Ids owned by someone else are
+// simply not matched, so they can never be touched.
+const bulkAction = asyncHandler(async (req, res) => {
+  const { action, ids } = req.body;
+  const owned = await Service.find({ _id: { $in: ids }, owner: req.userId }).select(
+    '_id'
+  );
+  const ownedIds = owned.map((s) => s._id);
+  if (action === 'delete') {
+    await Promise.all([
+      Check.deleteMany({ service: { $in: ownedIds } }),
+      Incident.deleteMany({ service: { $in: ownedIds } }),
+    ]);
+    await Service.deleteMany({ _id: { $in: ownedIds }, owner: req.userId });
+  } else {
+    await Service.updateMany(
+      { _id: { $in: ownedIds }, owner: req.userId },
+      { isActive: action === 'resume' }
+    );
+  }
+  auditService.record(
+    req.userId,
+    `service.bulk_${action}`,
+    `${ownedIds.length} services`,
+    req.ip
+  );
+  res.json({ success: true, data: { action, affected: ownedIds.length } });
+});
+
+// Settings only: no ids, status, history or signing secrets, so the file is safe to share.
+const EXPORT_FIELDS = ALLOWED_FIELDS.filter((f) => f !== 'webhookSecret');
+
+const exportServices = asyncHandler(async (req, res) => {
+  const services = await Service.find({ owner: req.userId }).sort({ name: 1 });
+  const items = services.map((service) => {
+    const item = { type: service.type };
+    EXPORT_FIELDS.forEach((field) => {
+      if (field === 'url' && service.type === 'heartbeat') return;
+      item[field] = service[field];
+    });
+    return item;
+  });
+  res.setHeader(
+    'Content-Disposition',
+    'attachment; filename="uptimeguard-services.json"'
+  );
+  res.json({
+    success: true,
+    data: { version: 1, exportedAt: new Date(), services: items },
+  });
+});
+
+// Creates every valid service in the file and reports the rest, so one bad row does not lose the batch.
+const importServices = asyncHandler(async (req, res) => {
+  const created = [];
+  const skipped = [];
+  for (const [index, item] of req.body.services.entries()) {
+    const label = (item && item.name) || `Row ${index + 1}`;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      skipped.push({ name: label, reason: 'Not a service object' });
+      continue;
+    }
+    // Run the same validators as "add service" against this single item.
+    const fake = { body: item };
+    for (const chain of validators.createService) await chain.run(fake);
+    const problems = validationResult(fake);
+    if (!problems.isEmpty()) {
+      skipped.push({ name: label, reason: problems.array()[0].msg });
+      continue;
+    }
+    try {
+      const service = await createForOwner(req.userId, fake.body);
+      created.push(service.name);
+    } catch (err) {
+      if (err.code === 11000) skipped.push({ name: label, reason: 'Already exists' });
+      else if (err instanceof ApiError || err.name === 'ValidationError')
+        skipped.push({ name: label, reason: err.errors?.[0]?.message || err.message });
+      else throw err;
+    }
+  }
+  auditService.record(
+    req.userId,
+    'service.imported',
+    `${created.length} services`,
+    req.ip
+  );
+  res.status(created.length ? 201 : 200).json({
+    success: true,
+    data: { created: created.length, skipped },
+  });
 });
 
 const testAlert = asyncHandler(async (req, res) => {
@@ -152,6 +262,9 @@ const deleteService = asyncHandler(async (req, res) => {
 module.exports = {
   listServices,
   createService,
+  bulkAction,
+  exportServices,
+  importServices,
   listTags,
   testAlert,
   getService,

@@ -17,6 +17,8 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PRO
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
+// Importing settings sends many services at once, so that one route may carry a bigger body.
+app.use('/api/services/import', express.json({ limit: '200kb' }));
 app.use(express.json({ limit: '10kb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('combined'));
 

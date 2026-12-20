@@ -27,6 +27,20 @@ router.get(
   })
 );
 
+router.get(
+  '/status/:slug/rss',
+  slug,
+  validate,
+  asyncHandler(async (req, res) => {
+    const siteUrl = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(
+      /\/$/,
+      ''
+    );
+    const feed = await publicStatusService.getRssFeed(req.params.slug, siteUrl);
+    res.type('application/rss+xml; charset=utf-8').send(feed);
+  })
+);
+
 router.post(
   '/status/:slug/subscribe',
   subscribeLimiter,

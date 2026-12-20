@@ -47,4 +47,26 @@ const acknowledge = asyncHandler(async (req, res) => {
   res.json({ success: true, data: incident });
 });
 
-module.exports = { listIncidents, getIncident, addNote, addUpdate, acknowledge };
+const setPostmortem = asyncHandler(async (req, res) => {
+  const incident = await incidentService.setPostmortem(
+    req.params.id,
+    req.userId,
+    req.body.text
+  );
+  auditService.record(
+    req.userId,
+    'incident.postmortem',
+    incident.service ? incident.service.name : '',
+    req.ip
+  );
+  res.json({ success: true, data: incident });
+});
+
+module.exports = {
+  setPostmortem,
+  listIncidents,
+  getIncident,
+  addNote,
+  addUpdate,
+  acknowledge,
+};
