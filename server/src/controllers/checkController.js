@@ -23,4 +23,11 @@ const getUptime = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
-module.exports = { runCheck, listChecks, getUptime };
+const getUptimeHistory = asyncHandler(async (req, res) => {
+  const service = await findServiceOrFail(req.params.id, req.userId);
+  const days = Number(req.query.days) || 30;
+  const data = await statsService.getDailyUptime(service._id, days);
+  res.json({ success: true, data });
+});
+
+module.exports = { runCheck, listChecks, getUptime, getUptimeHistory };

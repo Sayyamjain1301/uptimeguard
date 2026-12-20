@@ -12,6 +12,10 @@ const ALLOWED_FIELDS = [
   'expectedStatus',
   'timeoutSeconds',
   'isActive',
+  'failureThreshold',
+  'alertWebhookUrl',
+  'alertEmail',
+  'isPublic',
 ];
 
 // Copy only the fields a client is allowed to set (blocks e.g. currentStatus or owner).

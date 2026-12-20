@@ -14,4 +14,8 @@ const uptimeQuery = [
     .withMessage('Hours must be 1-720'),
 ];
 
-module.exports = { listChecksQuery, uptimeQuery };
+const historyQuery = [
+  query('days').optional().isInt({ min: 1, max: 90 }).withMessage('Days must be 1-90'),
+];
+
+module.exports = { listChecksQuery, uptimeQuery, historyQuery };

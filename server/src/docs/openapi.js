@@ -1,0 +1,334 @@
+// OpenAPI 3 description of the API, shown by Swagger UI at /api/docs.
+const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
+const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
+const query = (name, schema, description) => ({ name, in: 'query', schema, description });
+const paging = [
+  query('page', { type: 'integer', minimum: 1 }, 'Page number (default 1)'),
+  query(
+    'limit',
+    { type: 'integer', minimum: 1, maximum: 100 },
+    'Items per page (default 20)'
+  ),
+];
+const json = (schema) => ({ content: { 'application/json': { schema } } });
+const ok = (description, schema) => ({ description, ...(schema ? json(schema) : {}) });
+const secured = [{ bearerAuth: [] }];
+const errors = {
+  400: ok('Validation error', ref('Error')),
+  401: ok('Missing or invalid token', ref('Error')),
+  404: ok('Not found', ref('Error')),
+};
+
+const openapi = {
+  openapi: '3.0.3',
+  info: {
+    title: 'UptimeGuard API',
+    version: '1.0.0',
+    description:
+      'Monitor websites and APIs, record checks and track incidents. ' +
+      'Every success response is `{ success: true, data, meta? }`; every error is `{ success: false, message, errors }`.',
+  },
+  servers: [{ url: '/' }],
+  tags: [
+    { name: 'Auth' },
+    { name: 'Services' },
+    { name: 'Incidents' },
+    { name: 'Dashboard' },
+    { name: 'Public' },
+  ],
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
+    schemas: {
+      Error: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: false },
+          message: { type: 'string' },
+          errors: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { field: { type: 'string' }, message: { type: 'string' } },
+            },
+          },
+        },
+      },
+      Credentials: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string' },
+          password: { type: 'string', minLength: 8 },
+        },
+      },
+      Register: {
+        type: 'object',
+        required: ['name', 'email', 'password'],
+        properties: {
+          name: { type: 'string' },
+          email: { type: 'string' },
+          password: { type: 'string', minLength: 8, maxLength: 72 },
+        },
+      },
+      ServiceInput: {
+        type: 'object',
+        required: ['name', 'url'],
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 60 },
+          url: { type: 'string', example: 'https://example.com/health' },
+          intervalMinutes: { type: 'integer', enum: [1, 5, 10, 15, 30, 60], default: 5 },
+          expectedStatus: { type: 'integer', default: 200 },
+          timeoutSeconds: { type: 'integer', minimum: 1, maximum: 30, default: 10 },
+          isActive: { type: 'boolean', default: true },
+          failureThreshold: { type: 'integer', minimum: 1, maximum: 5, default: 1 },
+          alertWebhookUrl: { type: 'string' },
+          alertEmail: { type: 'string' },
+          isPublic: { type: 'boolean', default: false },
+        },
+      },
+      Service: {
+        allOf: [
+          ref('ServiceInput'),
+          {
+            type: 'object',
+            properties: {
+              _id: { type: 'string' },
+              currentStatus: { type: 'string', enum: ['UP', 'DOWN', 'UNKNOWN'] },
+              lastCheckedAt: { type: 'string', format: 'date-time', nullable: true },
+              lastResponseTimeMs: { type: 'integer', nullable: true },
+              sslExpiresAt: { type: 'string', format: 'date-time', nullable: true },
+            },
+          },
+        ],
+      },
+      Check: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['UP', 'DOWN'] },
+          statusCode: { type: 'integer', nullable: true },
+          responseTimeMs: { type: 'integer', nullable: true },
+          error: { type: 'string', nullable: true },
+          checkedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Incident: {
+        type: 'object',
+        properties: {
+          _id: { type: 'string' },
+          status: { type: 'string', enum: ['OPEN', 'RESOLVED'] },
+          startedAt: { type: 'string', format: 'date-time' },
+          resolvedAt: { type: 'string', format: 'date-time', nullable: true },
+          durationSeconds: { type: 'integer', nullable: true },
+          reason: { type: 'string' },
+          notes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { text: { type: 'string' }, createdAt: { type: 'string' } },
+            },
+          },
+        },
+      },
+    },
+  },
+  paths: {
+    '/health': {
+      get: { summary: 'Health check', responses: { 200: ok('Service is running') } },
+    },
+    '/api/auth/register': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Create an account',
+        requestBody: { required: true, ...json(ref('Register')) },
+        responses: {
+          201: ok('Account created, returns user and token'),
+          409: ok('Email taken'),
+        },
+      },
+    },
+    '/api/auth/login': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Log in',
+        requestBody: { required: true, ...json(ref('Credentials')) },
+        responses: {
+          200: ok('Returns user and token'),
+          401: ok('Wrong email or password'),
+        },
+      },
+    },
+    '/api/auth/me': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Current user',
+        security: secured,
+        responses: { 200: ok('The logged-in user'), 401: errors[401] },
+      },
+    },
+    '/api/services': {
+      get: {
+        tags: ['Services'],
+        summary: 'List your services',
+        security: secured,
+        parameters: [
+          ...paging,
+          query('status', { type: 'string', enum: ['UP', 'DOWN', 'UNKNOWN'] }),
+          query('search', { type: 'string' }, 'Match on name'),
+        ],
+        responses: { 200: ok('Services and paging meta'), 401: errors[401] },
+      },
+      post: {
+        tags: ['Services'],
+        summary: 'Create a service',
+        security: secured,
+        requestBody: { required: true, ...json(ref('ServiceInput')) },
+        responses: {
+          201: ok('Created', ref('Service')),
+          400: errors[400],
+          409: ok('Duplicate URL'),
+        },
+      },
+    },
+    '/api/services/{id}': {
+      get: {
+        tags: ['Services'],
+        summary: 'Get one service',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('The service', ref('Service')), 404: errors[404] },
+      },
+      put: {
+        tags: ['Services'],
+        summary: 'Update a service (partial)',
+        security: secured,
+        parameters: [idParam],
+        requestBody: { required: true, ...json(ref('ServiceInput')) },
+        responses: {
+          200: ok('Updated', ref('Service')),
+          400: errors[400],
+          404: errors[404],
+        },
+      },
+      delete: {
+        tags: ['Services'],
+        summary: 'Delete a service with its checks and incidents',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('Deleted'), 404: errors[404] },
+      },
+    },
+    '/api/services/{id}/check': {
+      post: {
+        tags: ['Services'],
+        summary: 'Run a check now',
+        security: secured,
+        parameters: [idParam],
+        responses: { 201: ok('The check and the updated service'), 404: errors[404] },
+      },
+    },
+    '/api/services/{id}/checks': {
+      get: {
+        tags: ['Services'],
+        summary: 'Recent checks, newest first',
+        security: secured,
+        parameters: [
+          idParam,
+          query('limit', { type: 'integer', minimum: 1, maximum: 200 }),
+        ],
+        responses: { 200: ok('Checks', { type: 'array', items: ref('Check') }) },
+      },
+    },
+    '/api/services/{id}/uptime': {
+      get: {
+        tags: ['Services'],
+        summary: 'Uptime % and average response time',
+        security: secured,
+        parameters: [
+          idParam,
+          query('hours', { type: 'integer', minimum: 1, maximum: 720 }),
+        ],
+        responses: { 200: ok('Uptime stats (null when there are no checks)') },
+      },
+    },
+    '/api/services/{id}/uptime-history': {
+      get: {
+        tags: ['Services'],
+        summary: 'Uptime per day (oldest first)',
+        security: secured,
+        parameters: [
+          idParam,
+          query('days', { type: 'integer', minimum: 1, maximum: 90 }),
+        ],
+        responses: { 200: ok('One entry per UTC day') },
+      },
+    },
+    '/api/incidents': {
+      get: {
+        tags: ['Incidents'],
+        summary: 'List incidents of your services',
+        security: secured,
+        parameters: [
+          ...paging,
+          query('status', { type: 'string', enum: ['OPEN', 'RESOLVED'] }),
+          query('service', { type: 'string' }, 'Service id'),
+        ],
+        responses: { 200: ok('Incidents and paging meta') },
+      },
+    },
+    '/api/incidents/{id}': {
+      get: {
+        tags: ['Incidents'],
+        summary: 'Get one incident',
+        security: secured,
+        parameters: [idParam],
+        responses: { 200: ok('The incident', ref('Incident')), 404: errors[404] },
+      },
+    },
+    '/api/incidents/{id}/notes': {
+      post: {
+        tags: ['Incidents'],
+        summary: 'Add a note',
+        security: secured,
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['text'],
+            properties: { text: { type: 'string', minLength: 1, maxLength: 500 } },
+          }),
+        },
+        responses: {
+          201: ok('Incident with the new note'),
+          400: errors[400],
+          404: errors[404],
+        },
+      },
+    },
+    '/api/dashboard/summary': {
+      get: {
+        tags: ['Dashboard'],
+        summary: 'Counts for the summary cards',
+        security: secured,
+        responses: { 200: ok('totalServices, up, down, unknown, openIncidents') },
+      },
+    },
+    '/api/public/status/{slug}': {
+      get: {
+        tags: ['Public'],
+        summary: 'Public status page data (no login)',
+        parameters: [
+          { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          200: ok('Public services, 90-day history and recent incidents'),
+          404: errors[404],
+        },
+      },
+    },
+  },
+};
+
+module.exports = openapi;

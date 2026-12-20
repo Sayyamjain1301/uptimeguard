@@ -24,6 +24,15 @@ const serviceSchema = new mongoose.Schema(
     expectedStatus: { type: Number, min: 100, max: 599, default: 200 },
     timeoutSeconds: { type: Number, min: 1, max: 30, default: 10 },
     isActive: { type: Boolean, default: true },
+    // Service is marked DOWN only after this many failed checks in a row.
+    failureThreshold: { type: Number, min: 1, max: 5, default: 1 },
+    consecutiveFailures: { type: Number, default: 0 },
+    alertWebhookUrl: { type: String, trim: true, default: '' },
+    alertEmail: { type: String, trim: true, lowercase: true, default: '' },
+    // Public services appear on the owner's public status page.
+    isPublic: { type: Boolean, default: false },
+    sslExpiresAt: { type: Date, default: null },
+    sslCheckedAt: { type: Date, default: null },
     currentStatus: { type: String, enum: ['UP', 'DOWN', 'UNKNOWN'], default: 'UNKNOWN' },
     lastCheckedAt: { type: Date, default: null },
     lastResponseTimeMs: { type: Number, default: null },

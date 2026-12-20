@@ -37,6 +37,41 @@ const getUptime = async (serviceId, hours) => {
   };
 };
 
+// One entry per UTC day for the last `days` days (oldest first). Days with no checks have
+// uptimePercent null, so the UI can show them as "no data" instead of 100% or 0%.
+const getDailyUptime = async (serviceId, days) => {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+
+  const rows = await Check.aggregate([
+    { $match: { service: serviceId, checkedAt: { $gte: start } } },
+    {
+      $group: {
+        _id: {
+          $dateToString: { format: '%Y-%m-%d', date: '$checkedAt', timezone: 'UTC' },
+        },
+        total: { $sum: 1 },
+        up: { $sum: { $cond: [{ $eq: ['$status', 'UP'] }, 1, 0] } },
+      },
+    },
+  ]);
+  const byDate = new Map(rows.map((row) => [row._id, row]));
+
+  return Array.from({ length: days }, (_, index) => {
+    const day = new Date(start);
+    day.setUTCDate(start.getUTCDate() + index);
+    const date = day.toISOString().slice(0, 10);
+    const row = byDate.get(date);
+    return {
+      date,
+      total: row ? row.total : 0,
+      up: row ? row.up : 0,
+      uptimePercent: row ? round2((row.up / row.total) * 100) : null,
+    };
+  });
+};
+
 const getSummary = async (ownerId) => {
   const ids = await Service.find({ owner: ownerId }).distinct('_id');
   const [total, up, down, unknown, openIncidents] = await Promise.all([
@@ -49,4 +84,4 @@ const getSummary = async (ownerId) => {
   return { totalServices: total, up, down, unknown, openIncidents };
 };
 
-module.exports = { getUptime, getSummary };
+module.exports = { getUptime, getDailyUptime, getSummary };

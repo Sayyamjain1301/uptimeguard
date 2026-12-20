@@ -28,5 +28,12 @@ router.get(
   validate,
   checkController.getUptime
 );
+router.get(
+  '/:id/uptime-history',
+  idParam,
+  checkValidators.historyQuery,
+  validate,
+  checkController.getUptimeHistory
+);
 
 module.exports = router;

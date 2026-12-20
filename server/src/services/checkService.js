@@ -2,8 +2,12 @@ const axios = require('axios');
 const Check = require('../models/Check');
 const Service = require('../models/Service');
 const incidentService = require('./incidentService');
+const notificationService = require('./notificationService');
+const sslService = require('./sslService');
+const logger = require('../utils/logger');
 
 const MAX_ERROR_LENGTH = 300;
+const SSL_RECHECK_MS = 6 * 60 * 60 * 1000;
 
 // Sends one HTTP GET and describes the outcome. Never throws: failures become DOWN.
 const requestService = async (service) => {
@@ -36,6 +40,26 @@ const requestService = async (service) => {
   }
 };
 
+// A single failure only marks the service DOWN once failureThreshold failures happen in a row.
+const decideStatus = (service, result) => {
+  if (result.status === 'UP') return { status: 'UP', failures: 0 };
+  const failures = (service.consecutiveFailures || 0) + 1;
+  const reached = failures >= (service.failureThreshold || 1);
+  return { status: reached ? 'DOWN' : service.currentStatus, failures };
+};
+
+// Certificates change rarely, so we look at most every 6 hours per service.
+const readCertificate = async (service) => {
+  const enabled = process.env.SSL_CHECK_ENABLED !== 'false';
+  const stale =
+    !service.sslCheckedAt || Date.now() - service.sslCheckedAt > SSL_RECHECK_MS;
+  if (!enabled || !stale || !service.url.startsWith('https://')) return {};
+  return {
+    sslExpiresAt: await sslService.getCertExpiry(service.url),
+    sslCheckedAt: new Date(),
+  };
+};
+
 // Runs a check, saves it, updates the service and opens/closes incidents.
 const performCheck = async (service) => {
   const previousStatus = service.currentStatus;
@@ -45,17 +69,32 @@ const performCheck = async (service) => {
     ...result,
     checkedAt: new Date(),
   });
+  const { status, failures } = decideStatus(service, result);
 
   const updated = await Service.findByIdAndUpdate(
     service._id,
     {
-      currentStatus: check.status,
+      currentStatus: status,
+      consecutiveFailures: failures,
       lastCheckedAt: check.checkedAt,
       lastResponseTimeMs: check.responseTimeMs,
+      ...(await readCertificate(service)),
     },
     { new: true }
   );
-  if (updated) await incidentService.handleCheckResult(updated, check, previousStatus);
+  if (updated) {
+    const outcome = await incidentService.handleCheckResult(
+      updated,
+      check,
+      previousStatus,
+      status
+    );
+    if (outcome) {
+      await notificationService
+        .notifyIncident(updated, outcome.event, outcome.incident)
+        .catch((err) => logger.error(`Notification error: ${err.message}`));
+    }
+  }
   return { check, service: updated };
 };
 

@@ -54,6 +54,27 @@ const serviceBody = (required) => {
       .optional()
       .isBoolean({ strict: true })
       .withMessage('isActive must be true or false'),
+    body('isPublic')
+      .optional()
+      .isBoolean({ strict: true })
+      .withMessage('isPublic must be true or false'),
+    body('failureThreshold')
+      .optional()
+      .isInt({ min: 1, max: 5 })
+      .withMessage('Failure threshold must be between 1 and 5')
+      .bail()
+      .toInt(),
+    body('alertEmail')
+      .optional({ values: 'falsy' })
+      .isEmail()
+      .withMessage('Alert email must be a valid email'),
+    body('alertWebhookUrl')
+      .optional({ values: 'falsy' })
+      .custom((value) => isHttpUrl(value))
+      .withMessage('Webhook must be a valid http or https URL')
+      .bail()
+      .custom((value) => allowPrivateUrls() || !isPrivateUrl(value))
+      .withMessage('Private, localhost and link-local addresses are not allowed'),
   ];
 };
 
