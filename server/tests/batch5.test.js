@@ -68,6 +68,34 @@ describe('totp codes', () => {
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(totp.base32Decode(secret)).toHaveLength(20);
   });
+
+  it('verify() matches the RFC 6238 test vectors end to end, not just codeForStep', () => {
+    // Same three (time, code) pairs as the RFC vector above, run through verify()
+    // so a regression in stepAt()/verify() wiring (not just codeForStep) is caught.
+    expect(totp.verify(rfcSecret, '287082', 59 * 1000)).toBe(1);
+    expect(totp.verify(rfcSecret, '081804', 1111111109 * 1000)).toBe(37037036);
+    expect(totp.verify(rfcSecret, '353130', 20000000000 * 1000)).toBe(666666666);
+  });
+
+  it('accepts a code with surrounding whitespace and a non-string code', () => {
+    const t = 1_700_000_000_000;
+    const step = totp.stepAt(t);
+    const code = totp.codeForStep(rfcSecret, step);
+    expect(totp.verify(rfcSecret, `  ${code}  `, t)).toBe(step);
+    expect(totp.verify(rfcSecret, Number(code), t)).toBe(step);
+  });
+
+  it('verify() alone does not block replay — the caller must reject a step it has already seen', () => {
+    // This documents a real constraint: totp.js only tells you which step matched,
+    // it does not remember which steps were already used. authService enforces
+    // replay protection itself (step <= user.totpLastStep is rejected) — if that
+    // check is ever removed, nothing in totp.js would catch the regression.
+    const t = 1_700_000_000_000;
+    const step = totp.stepAt(t);
+    const code = totp.codeForStep(rfcSecret, step);
+    expect(totp.verify(rfcSecret, code, t)).toBe(step);
+    expect(totp.verify(rfcSecret, code, t)).toBe(step); // same call again: still "valid"
+  });
 });
 
 describe('two-factor login', () => {

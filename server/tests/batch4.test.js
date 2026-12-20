@@ -154,6 +154,21 @@ describe('snooze alerts', () => {
     expect(axios.post).toHaveBeenCalledTimes(1);
   });
 
+  it('still escalates while snoozed, because escalation goes to a separate on-call contact', async () => {
+    const service = await hooked({
+      alertsMutedUntil: new Date(Date.now() + 60 * MIN),
+      escalationWebhookUrl: 'https://hooks.example.com/escalate',
+    });
+    const incident = await Incident.create({ service: service._id });
+    const results = await notificationService.notifyIncident(
+      service,
+      'escalated',
+      incident
+    );
+    expect(results[0].skipped).not.toBe(true);
+    expect(axios.post).toHaveBeenCalledTimes(1);
+  });
+
   it('validates minutes and ownership', async () => {
     const service = await hooked();
     expect((await snooze(service.id, -1)).status).toBe(400);

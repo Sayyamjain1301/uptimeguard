@@ -169,9 +169,11 @@ const isQuietHours = (service, date = new Date()) => {
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
 };
 
-// Why an alert should not be sent right now, or '' if it should. Test alerts always go out.
+// Why an alert should not be sent right now, or '' if it should. Test alerts and escalations
+// always go out: an escalation fires only once and goes to a separate on-call contact, so
+// muting it would mean the incident never escalates at all.
 const muteReason = (service, event) => {
-  if (event === 'test') return '';
+  if (event === 'test' || event === 'escalated') return '';
   if (service.alertsMutedUntil && new Date(service.alertsMutedUntil) > new Date()) {
     return `Alerts are snoozed until ${new Date(service.alertsMutedUntil).toISOString()}`;
   }

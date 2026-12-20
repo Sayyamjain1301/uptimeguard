@@ -50,6 +50,44 @@ describe('isDue', () => {
     const service = { lastCheckedAt: minutesAgo(1000), intervalMinutes: undefined };
     expect(isDue(service, Date.now())).toBe(false);
   });
+
+  describe('heartbeat services', () => {
+    const now = Date.now();
+    const heartbeat = (extra) => ({
+      type: 'heartbeat',
+      intervalMinutes: 5,
+      lastHeartbeatAt: null,
+      createdAt: new Date(now - 100 * 60 * 1000),
+      lastCheckedAt: null,
+      ...extra,
+    });
+
+    it('is not due while the heartbeat is still within its interval + grace', () => {
+      const svc = heartbeat({ lastHeartbeatAt: new Date(now - 1 * 60 * 1000) });
+      expect(isDue(svc, now)).toBe(false);
+    });
+
+    it('is due the first time it becomes overdue', () => {
+      const svc = heartbeat({ lastHeartbeatAt: new Date(now - 10 * 60 * 1000) });
+      expect(isDue(svc, now)).toBe(true);
+    });
+
+    it('is not re-checked again within 55 seconds of the last check, even while overdue', () => {
+      const svc = heartbeat({
+        lastHeartbeatAt: new Date(now - 10 * 60 * 1000),
+        lastCheckedAt: new Date(now - 30 * 1000),
+      });
+      expect(isDue(svc, now)).toBe(false);
+    });
+
+    it('is due again about once a minute while it stays overdue', () => {
+      const svc = heartbeat({
+        lastHeartbeatAt: new Date(now - 10 * 60 * 1000),
+        lastCheckedAt: new Date(now - 56 * 1000),
+      });
+      expect(isDue(svc, now)).toBe(true);
+    });
+  });
 });
 
 describe('runDueChecks', () => {

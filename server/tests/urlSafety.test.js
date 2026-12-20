@@ -97,3 +97,25 @@ describe('IPv6 and trailing-dot gaps', () => {
     expect(isPrivateUrl(url)).toBe(false);
   });
 });
+
+// These numeric forms are not a bypass today, but only because Node's URL parser
+// (WHATWG host parsing) normalizes them to dotted-decimal before isPrivateHost ever
+// sees them. Locking that in so a future change (e.g. a different URL polyfill) can't
+// silently reopen this without a test failing.
+describe('numeric IP literal forms are normalized, not bypassed', () => {
+  it.each([
+    ['http://2130706433'], // decimal 127.0.0.1
+    ['http://0x7f000001'], // hex 127.0.0.1
+    ['http://0x7f.0.0.1'], // hex octet
+    ['http://017700000001'], // octal 127.0.0.1
+    ['http://0177.0.0.1'], // octal octet
+    ['http://127.1'], // shorthand dotted
+  ])('blocks %s', (url) => {
+    expect(isPrivateUrl(url)).toBe(true);
+  });
+
+  it('blocks the decimal form of the cloud metadata address', () => {
+    // 169.254.169.254 as a single decimal integer
+    expect(isPrivateUrl('http://2852039166')).toBe(true);
+  });
+});

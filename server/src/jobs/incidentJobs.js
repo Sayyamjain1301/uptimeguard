@@ -5,8 +5,8 @@ const logger = require('../utils/logger');
 const MINUTE = 60 * 1000;
 let isRunning = false;
 
-// For every open, unacknowledged incident: escalate once if nobody reacted in time,
-// and send a reminder every `reminderMinutes` while it stays open.
+// For every open incident that nobody has acknowledged yet: escalate once if nobody reacted
+// in time, and send a reminder every `reminderMinutes`. Acknowledging stops both on purpose.
 const runIncidentJobs = async (now = Date.now()) => {
   if (isRunning) return { escalated: 0, reminded: 0 };
   isRunning = true;

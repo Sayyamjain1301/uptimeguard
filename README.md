@@ -276,7 +276,7 @@ come from real checks.
 
 ## 9. Testing
 
-- Backend: 386 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
+- Backend: 408 tests (Jest, Supertest, in-memory MongoDB), about 96% statement coverage.
 - Frontend: 140 tests (Vitest, React Testing Library).
 - Manual checklist: [docs/TESTING.md](docs/TESTING.md). The whole UI was also driven in a real browser against
   the Docker stack (register, add services, checks, incident, notes, filters, themes, status page, mobile, logout)
@@ -305,6 +305,10 @@ Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
 3. **Explain the scheduler.** Confirmed the overlap guard and the multi-instance limit.
 4. **Find scheduler bugs.** Code0 wrote two tests. One bug is unlikely in practice (the model always sets an interval), the other (a hung check keeps the lock) is a real weakness listed in Known Limitations.
 5. **Write URL safety tests.** Code0 wrote 37 tests. I read them, ran them and extended them. Total backend tests: 133.
+6. **Re-review SSRF protection.** Code0 added tests that lock in how numeric IP forms are handled. This agrees with my own result and corrects its earlier wrong claim.
+7. **Check the two-factor code.** Code0 added tests on top of the RFC 6238 vectors and pointed out that replay protection lives in `authService`, not in `totp.js`.
+8. **Find alert bugs.** Code0 found a real bug: a snoozed service also muted escalations, so it could never escalate. Fixed with a regression test.
+9. **Scheduler and job edge cases.** Code0 added many tests. One of its findings (reminders stop after acknowledge) was wrong: that is the intended design. I kept the tests and fixed a misleading comment.
 
 ## 12. Known limitations and future work
 
