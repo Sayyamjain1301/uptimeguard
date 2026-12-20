@@ -7,7 +7,7 @@ const list = asyncHandler(async (req, res) => {
 });
 
 const create = asyncHandler(async (req, res) => {
-  const created = await apiKeyService.create(req.userId, req.body.name);
+  const created = await apiKeyService.create(req.userId, req.body.name, req.body.scope);
   auditService.record(req.userId, 'apikey.created', created.name, req.ip);
   res.status(201).json({ success: true, data: created });
 });

@@ -10,6 +10,7 @@ const toPublic = (apiKey) => ({
   id: apiKey._id,
   name: apiKey.name,
   prefix: apiKey.prefix,
+  scope: apiKey.scope,
   lastUsedAt: apiKey.lastUsedAt,
   createdAt: apiKey.createdAt,
 });
@@ -18,7 +19,7 @@ const list = async (ownerId) =>
   (await ApiKey.find({ owner: ownerId }).sort({ createdAt: -1 })).map(toPublic);
 
 // The full key is returned once, here. Afterwards only its prefix can be shown.
-const create = async (ownerId, name) => {
+const create = async (ownerId, name, scope = 'write') => {
   if ((await ApiKey.countDocuments({ owner: ownerId })) >= MAX_KEYS_PER_USER) {
     throw new ApiError(400, `You can have at most ${MAX_KEYS_PER_USER} API keys`);
   }
@@ -26,6 +27,7 @@ const create = async (ownerId, name) => {
   const apiKey = await ApiKey.create({
     owner: ownerId,
     name,
+    scope,
     keyHash: hashKey(key),
     prefix: key.slice(0, 10),
   });

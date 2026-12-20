@@ -37,6 +37,10 @@ const ALLOWED_FIELDS = [
   'slaTargetPercent',
   'alertEmail',
   'isPublic',
+  'runbookUrl',
+  'group',
+  'quietHoursStart',
+  'quietHoursEnd',
 ];
 
 // Copy only the fields a client is allowed to set (blocks e.g. currentStatus or owner).
@@ -54,6 +58,9 @@ const assertConsistent = (type, data) => {
   if (targetError) throw fieldError('url', targetError);
   if (data.escalationMinutes > 0 && !data.escalationWebhookUrl && !data.escalationEmail) {
     throw fieldError('escalationMinutes', 'Add an escalation webhook or email first');
+  }
+  if ((data.quietHoursStart == null) !== (data.quietHoursEnd == null)) {
+    throw fieldError('quietHoursStart', 'Set both the start and the end of quiet hours');
   }
   if (data.keywordMode && !data.keyword)
     throw fieldError('keyword', 'Enter the keyword to look for');
@@ -237,6 +244,21 @@ const testAlert = asyncHandler(async (req, res) => {
   res.json({ success: true, data: results });
 });
 
+// Pause alerts for N minutes (0 clears). Checks and incidents keep working.
+const snooze = asyncHandler(async (req, res) => {
+  const service = await findServiceOrFail(req.params.id, req.userId);
+  const { minutes } = req.body;
+  service.alertsMutedUntil = minutes ? new Date(Date.now() + minutes * 60 * 1000) : null;
+  await service.save();
+  auditService.record(
+    req.userId,
+    minutes ? 'service.snoozed' : 'service.unsnoozed',
+    service.name,
+    req.ip
+  );
+  res.json({ success: true, data: service });
+});
+
 const listTags = asyncHandler(async (req, res) => {
   const tags = await Service.find({ owner: req.userId }).distinct('tags');
   res.json({ success: true, data: tags.sort() });
@@ -278,6 +300,7 @@ module.exports = {
   exportServices,
   importServices,
   listTags,
+  snooze,
   testAlert,
   getService,
   updateService,

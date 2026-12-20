@@ -18,6 +18,7 @@ router.post(
 router.post('/login', authLimiter, validators.loginBody, validate, controller.login);
 router.get('/me', requireAuth, controller.me);
 // Account changes need the login token, never an API key.
+router.get('/me/export', requireJwt, controller.exportMe);
 router.put('/me', requireJwt, validators.profileBody, validate, controller.updateMe);
 router.delete('/me', requireJwt, validators.deleteBody, validate, controller.deleteMe);
 router.put(

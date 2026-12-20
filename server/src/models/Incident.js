@@ -31,6 +31,21 @@ const incidentSchema = new mongoose.Schema(
     // Written after the incident is over: what happened, why, and what changes now.
     postmortem: { type: String, default: '', maxlength: 5000 },
     postmortemAt: { type: Date, default: null },
+    // What happened to each alert for this incident (sent, failed or skipped, and why).
+    deliveries: {
+      type: [
+        {
+          _id: false,
+          event: String,
+          channel: String,
+          ok: Boolean,
+          skipped: Boolean,
+          message: { type: String, maxlength: 200 },
+          at: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     notes: [noteSchema],
     updates: [updateSchema],
   },

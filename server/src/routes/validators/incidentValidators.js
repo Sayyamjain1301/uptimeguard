@@ -7,6 +7,11 @@ const listIncidentsQuery = [
     .optional()
     .isIn(['OPEN', 'RESOLVED'])
     .withMessage('Status must be OPEN or RESOLVED'),
+  query('q')
+    .optional()
+    .isString()
+    .isLength({ max: 60 })
+    .withMessage('Search is too long'),
   query('service').optional().isMongoId().withMessage('Invalid service id'),
 ];
 

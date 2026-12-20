@@ -106,6 +106,31 @@ const serviceBody = (required) => {
       .withMessage('Slow threshold must be between 50 and 60000 ms')
       .bail()
       .toInt(),
+    body('runbookUrl')
+      .optional({ values: 'falsy' })
+      .custom((value) => isHttpUrl(value))
+      .withMessage('Runbook must be a valid http or https URL')
+      .bail()
+      .isLength({ max: 500 })
+      .withMessage('Runbook URL is too long'),
+    body('group')
+      .optional()
+      .isString()
+      .trim()
+      .isLength({ max: 30 })
+      .withMessage('Group must be at most 30 characters'),
+    body('quietHoursStart')
+      .optional({ values: 'null' })
+      .isInt({ min: 0, max: 23 })
+      .withMessage('Quiet hours start must be an hour from 0 to 23')
+      .bail()
+      .toInt(),
+    body('quietHoursEnd')
+      .optional({ values: 'null' })
+      .isInt({ min: 0, max: 23 })
+      .withMessage('Quiet hours end must be an hour from 0 to 23')
+      .bail()
+      .toInt(),
     body('tags').optional().isArray({ max: 5 }).withMessage('Use at most 5 tags'),
     body('tags.*')
       .isString()
@@ -185,6 +210,14 @@ const listQuery = [
     .withMessage('Sort must be newest, oldest, name or status'),
 ];
 
+const snoozeBody = [
+  body('minutes')
+    .isInt({ min: 0, max: 10080 })
+    .withMessage('Minutes must be 0 (clear) to 10080 (one week)')
+    .bail()
+    .toInt(),
+];
+
 const bulkBody = [
   body('action')
     .isIn(['pause', 'resume', 'delete'])
@@ -206,5 +239,6 @@ module.exports = {
   updateService: serviceBody(false),
   listQuery,
   bulkBody,
+  snoozeBody,
   importBody,
 };

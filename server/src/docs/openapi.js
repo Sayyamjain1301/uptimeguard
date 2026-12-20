@@ -512,6 +512,35 @@ const openapi = {
         responses: { 200: ok('RSS XML'), 404: errors[404] },
       },
     },
+    '/api/services/{id}/snooze': {
+      post: {
+        tags: ['Services'],
+        summary:
+          'Pause alerts for a service for N minutes (0 clears). Checks and incidents continue.',
+        security: secured,
+        parameters: [idParam],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['minutes'],
+            properties: { minutes: { type: 'integer', minimum: 0, maximum: 10080 } },
+          }),
+        },
+        responses: { 200: ok('The service'), 400: errors[400], 404: errors[404] },
+      },
+    },
+    '/api/auth/me/export': {
+      get: {
+        tags: ['Account'],
+        summary: 'Download all your data as JSON (login token only)',
+        security: secured,
+        responses: {
+          200: ok('Account, services, incidents, maintenance, keys, activity'),
+          401: errors[401],
+        },
+      },
+    },
     '/api/audit': {
       get: {
         tags: ['Audit'],

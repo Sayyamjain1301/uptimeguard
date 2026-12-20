@@ -40,6 +40,9 @@ const requireAuth = async (req, res, next) => {
   try {
     const found = await apiKeyService.findByKey(String(apiKey));
     if (!found) throw new ApiError(401, 'Invalid API key');
+    if (found.scope === 'read' && !['GET', 'HEAD'].includes(req.method)) {
+      throw new ApiError(403, 'This API key is read-only');
+    }
     req.userId = String(found.owner);
     ApiKey.updateOne({ _id: found._id }, { lastUsedAt: new Date() }).catch(() => {});
     return next();

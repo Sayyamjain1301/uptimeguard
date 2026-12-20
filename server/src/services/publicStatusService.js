@@ -55,6 +55,8 @@ const getStatusPage = async (slug) => {
   return {
     name: user.statusTitle || user.name,
     description: user.statusDescription,
+    announcement: user.statusAnnouncement,
+    accent: user.statusAccent,
     subscriptionsEnabled: subscriberService.smtpEnabled(),
     overallStatus: overallStatus(services),
     updatedAt: new Date(),
@@ -64,6 +66,7 @@ const getStatusPage = async (slug) => {
       const up = days.reduce((sum, d) => sum + d.up, 0);
       return {
         name: service.name,
+        group: service.group,
         currentStatus: service.currentStatus,
         underMaintenance: windows.some((w) => isActive(w) && covers(w, service)),
         uptimePercent: total ? Math.round((up / total) * 10000) / 100 : null,

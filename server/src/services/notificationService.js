@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const axios = require('axios');
 const nodemailer = require('nodemailer');
 const Service = require('../models/Service');
+const Incident = require('../models/Incident');
 const logger = require('../utils/logger');
 const { isPrivateUrl, allowPrivateUrls } = require('../utils/urlSafety');
 
@@ -43,7 +44,12 @@ const hex = (event) => `#${COLORS[event].toString(16).padStart(6, '0')}`;
 const buildPayload = (service, event, incident) => ({
   event: `incident.${event}`,
   text: buildMessage(service, event, incident),
-  service: { id: String(service._id), name: service.name, url: service.url },
+  service: {
+    id: String(service._id),
+    name: service.name,
+    url: service.url,
+    runbookUrl: service.runbookUrl || '',
+  },
   incident: {
     id: String(incident._id),
     status: incident.status,
@@ -54,9 +60,12 @@ const buildPayload = (service, event, incident) => ({
   },
 });
 
+const runbookLine = (service) =>
+  service.runbookUrl ? `\nRunbook: ${service.runbookUrl}` : '';
+
 const shapePayload = (type, service, event, incident) => {
   const payload = buildPayload(service, event, incident);
-  const detail = `Service: ${service.name}\nStarted: ${new Date(incident.startedAt).toISOString()}`;
+  const detail = `Service: ${service.name}\nStarted: ${new Date(incident.startedAt).toISOString()}${runbookLine(service)}`;
   switch (type) {
     case 'slack':
       return { text: payload.text, attachments: [{ color: hex(event), text: detail }] };
@@ -123,7 +132,7 @@ const sendEmail = async (to, service, event, incident) => {
     from: process.env.SMTP_FROM || 'UptimeGuard <alerts@uptimeguard.local>',
     to,
     subject: text,
-    text: `${text}\n\nService: ${service.name} (${service.url})\nStarted: ${new Date(incident.startedAt).toISOString()}`,
+    text: `${text}\n\nService: ${service.name} (${service.url})\nStarted: ${new Date(incident.startedAt).toISOString()}${runbookLine(service)}`,
   });
 };
 
@@ -133,9 +142,61 @@ const targetsFor = (service, event) =>
     ? { webhook: service.escalationWebhookUrl, email: service.escalationEmail }
     : { webhook: service.alertWebhookUrl, email: service.alertEmail };
 
+// True when `date` falls inside the service's quiet hours (UTC). The window may wrap midnight.
+const isQuietHours = (service, date = new Date()) => {
+  const { quietHoursStart: start, quietHoursEnd: end } = service;
+  if (start == null || end == null || start === end) return false;
+  const hour = date.getUTCHours();
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+};
+
+// Why an alert should not be sent right now, or '' if it should. Test alerts always go out.
+const muteReason = (service, event) => {
+  if (event === 'test') return '';
+  if (service.alertsMutedUntil && new Date(service.alertsMutedUntil) > new Date()) {
+    return `Alerts are snoozed until ${new Date(service.alertsMutedUntil).toISOString()}`;
+  }
+  if (event === 'reminder' && isQuietHours(service))
+    return 'Quiet hours: reminders are muted';
+  return '';
+};
+
+// Keeps a record of what happened to each alert so the incident page can show it.
+const recordDeliveries = async (incident, event, results) => {
+  if (event === 'test' || !/^[a-f0-9]{24}$/i.test(String(incident._id))) return;
+  try {
+    const entries = results.map((r) => ({
+      event,
+      channel: r.channel,
+      ok: r.ok,
+      skipped: Boolean(r.skipped),
+      message: String(r.message || '').slice(0, 200),
+      at: new Date(),
+    }));
+    await Incident.updateOne(
+      { _id: incident._id },
+      { $push: { deliveries: { $each: entries, $slice: -40 } } }
+    );
+  } catch (err) {
+    logger.error(`Could not record alert deliveries: ${err.message}`);
+  }
+};
+
 // Never throws: a broken webhook or mail server must not break monitoring.
 // Returns one result per channel so the "test alert" button can show what happened.
 const notifyIncident = async (service, event, incident) => {
+  const muted = muteReason(service, event);
+  if (muted) {
+    const results = [{ channel: 'all', ok: false, skipped: true, message: muted }];
+    await recordDeliveries(incident, event, results);
+    return results;
+  }
+  const results = await deliver(service, event, incident);
+  await recordDeliveries(incident, event, results);
+  return results;
+};
+
+const deliver = async (service, event, incident) => {
   const targets = targetsFor(service, event);
   const smtpOn = Boolean(process.env.SMTP_HOST);
   const jobs = [
@@ -177,4 +238,11 @@ const sendTest = (service) =>
     reason: 'This is a test alert',
   });
 
-module.exports = { notifyIncident, sendTest, buildPayload, shapePayload, buildMessage };
+module.exports = {
+  isQuietHours,
+  notifyIncident,
+  sendTest,
+  buildPayload,
+  shapePayload,
+  buildMessage,
+};

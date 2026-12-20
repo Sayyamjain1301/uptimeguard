@@ -1,3 +1,4 @@
+const dataExportService = require('../services/dataExportService');
 const asyncHandler = require('../utils/asyncHandler');
 const authService = require('../services/authService');
 const auditService = require('../services/auditService');
@@ -14,6 +15,12 @@ const login = asyncHandler(async (req, res) => {
 
 const me = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await authService.getUser(req.userId) });
+});
+
+const exportMe = asyncHandler(async (req, res) => {
+  const data = await dataExportService.exportAll(req.userId);
+  res.setHeader('Content-Disposition', 'attachment; filename="uptimeguard-my-data.json"');
+  res.json({ success: true, data });
 });
 
 const updateMe = asyncHandler(async (req, res) => {
@@ -33,4 +40,12 @@ const deleteMe = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { deleted: true } });
 });
 
-module.exports = { register, login, me, updateMe, changePassword, deleteMe };
+module.exports = {
+  exportMe,
+  register,
+  login,
+  me,
+  updateMe,
+  changePassword,
+  deleteMe,
+};

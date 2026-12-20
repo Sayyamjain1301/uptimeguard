@@ -9,6 +9,14 @@ const userSchema = new mongoose.Schema(
     // Branding of the public status page.
     statusTitle: { type: String, trim: true, maxlength: 80, default: '' },
     statusDescription: { type: String, trim: true, maxlength: 300, default: '' },
+    // Banner at the top of the public page, and its accent colour (#rrggbb or empty).
+    statusAnnouncement: { type: String, trim: true, maxlength: 300, default: '' },
+    statusAccent: {
+      type: String,
+      trim: true,
+      default: '',
+      match: /^(#[0-9a-fA-F]{6})?$/,
+    },
     // Tokens issued before this moment are no longer accepted (set when the password changes).
     passwordChangedAt: { type: Date, default: null },
     // Public status page address: /status/<statusSlug>

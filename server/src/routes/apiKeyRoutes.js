@@ -14,6 +14,10 @@ const nameBody = [
     .trim()
     .isLength({ min: 2, max: 40 })
     .withMessage('Name must be 2-40 characters'),
+  body('scope')
+    .optional()
+    .isIn(['write', 'read'])
+    .withMessage('Scope must be write or read'),
 ];
 
 router.get('/', controller.list);

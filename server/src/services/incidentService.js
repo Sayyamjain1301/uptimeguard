@@ -62,6 +62,16 @@ const listIncidents = async (ownerId, query) => {
     const allowed = ids.some((id) => String(id) === String(query.service));
     filter.service = allowed ? query.service : { $in: [] };
   }
+  if (query.q) {
+    // Match the reason text, or the name of the service.
+    const pattern = new RegExp(
+      String(query.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      'i'
+    );
+    const named = await Service.find({ owner: ownerId, name: pattern }).distinct('_id');
+    // filter.service already limits results to this user's services; $or narrows within that.
+    filter.$or = [{ reason: pattern }, { service: { $in: named } }];
+  }
   const paging = parsePagination(query);
   const [incidents, total] = await Promise.all([
     Incident.find(filter)

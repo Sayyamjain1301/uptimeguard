@@ -52,6 +52,18 @@ const profileBody = [
     .trim()
     .isLength({ max: 300 })
     .withMessage('Description must be at most 300 characters'),
+  body('statusAnnouncement')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 300 })
+    .withMessage('Announcement must be at most 300 characters'),
+  body('statusAccent')
+    .optional()
+    .isString()
+    .trim()
+    .matches(/^(#[0-9a-fA-F]{6})?$/)
+    .withMessage('Colour must look like #4f46e5, or be empty'),
 ];
 
 const passwordBody = [

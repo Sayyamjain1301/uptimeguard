@@ -24,6 +24,8 @@ const toPublicUser = (user) => ({
   statusSlug: user.statusSlug,
   statusTitle: user.statusTitle,
   statusDescription: user.statusDescription,
+  statusAnnouncement: user.statusAnnouncement,
+  statusAccent: user.statusAccent,
 });
 
 const register = async ({ name, email, password }) => {
@@ -52,12 +54,17 @@ const getUser = async (id) => {
   return toPublicUser(user);
 };
 
-const updateProfile = async (userId, { name, statusTitle, statusDescription }) => {
+const updateProfile = async (
+  userId,
+  { name, statusTitle, statusDescription, statusAnnouncement, statusAccent }
+) => {
   const user = await User.findById(userId);
   if (!user) throw new ApiError(401, 'Account no longer exists');
   if (name !== undefined) user.name = name;
   if (statusTitle !== undefined) user.statusTitle = statusTitle;
   if (statusDescription !== undefined) user.statusDescription = statusDescription;
+  if (statusAnnouncement !== undefined) user.statusAnnouncement = statusAnnouncement;
+  if (statusAccent !== undefined) user.statusAccent = statusAccent;
   await user.save();
   return toPublicUser(user);
 };

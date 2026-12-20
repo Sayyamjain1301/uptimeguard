@@ -33,6 +33,15 @@ const serviceSchema = new mongoose.Schema(
     slowThresholdMs: { type: Number, min: 50, max: 60000, default: null },
     lastCheckSlow: { type: Boolean, default: false },
     tags: { type: [String], default: [] },
+    // Link to the instructions for fixing this service; included in alerts.
+    runbookUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    // Services with the same group are shown together on the public status page.
+    group: { type: String, trim: true, maxlength: 30, default: '' },
+    // Alerts are paused until this moment ("snooze"). Checks and incidents still happen.
+    alertsMutedUntil: { type: Date, default: null },
+    // Reminders are not sent between these UTC hours (both null = no quiet hours).
+    quietHoursStart: { type: Number, min: 0, max: 23, default: null },
+    quietHoursEnd: { type: Number, min: 0, max: 23, default: null },
     heartbeatToken: { type: String, default: undefined },
     lastHeartbeatAt: { type: Date, default: null },
     url: { type: String, required: [true, 'URL is required'], trim: true },
