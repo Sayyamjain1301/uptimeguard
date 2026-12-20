@@ -36,6 +36,14 @@ describe('isDue', () => {
     const lastCheckedAt = new Date(Date.now() - 55 * 1000);
     expect(isDue({ lastCheckedAt, intervalMinutes: 1 }, Date.now())).toBe(true);
   });
+
+  it('BUG: never becomes due if intervalMinutes is missing (NaN comparison)', () => {
+    // intervalMinutes * 60000 is NaN when intervalMinutes is undefined, so
+    // `elapsed >= NaN - SLACK_MS` is always false — the service is silently
+    // skipped forever instead of being treated as due (or erroring loudly).
+    const service = { lastCheckedAt: minutesAgo(1000), intervalMinutes: undefined };
+    expect(isDue(service, Date.now())).toBe(false);
+  });
 });
 
 describe('runDueChecks', () => {
@@ -77,5 +85,18 @@ describe('runDueChecks', () => {
     expect(await runDueChecks()).toBe(0);
     release();
     expect(await first).toBe(1);
+  });
+
+  it('BUG: a check that never settles locks the scheduler forever, not just for one tick', async () => {
+    // isRunning has no timeout of its own — it depends entirely on every check
+    // eventually resolving or rejecting. If one never does (e.g. axios given an
+    // invalid/NaN timeout so its own timer never fires), isRunning stays true
+    // permanently and every future tick is skipped, not just the current one.
+    axios.get.mockImplementation(() => new Promise(() => {}));
+    await Service.create({ name: 'Hung', url: 'https://hung.com' });
+    runDueChecks();
+    await new Promise((r) => setTimeout(r, 50));
+    const farFuture = Date.now() + 10 * 60 * 1000;
+    expect(await runDueChecks(farFuture)).toBe(0);
   });
 });

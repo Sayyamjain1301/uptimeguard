@@ -24,6 +24,11 @@ Real bugs and decisions, recorded as they happened.
 - **Cause:** The test data used service names `'A'` and `'B'`, which break the model rule (name 2-60 chars). The model was right, the test data was wrong.
 - **Fix:** Renamed them to `Alpha` and `Bravo`.
 
+### Bug 4: SSRF protection missed IPv6 and `localhost.`
+- **Symptom:** `isPrivateUrl` returned false for `http://[fe80::1]`, `http://[fc00::1]`, `http://[::ffff:127.0.0.1]` and `http://localhost.`.
+- **Cause:** The check only knew IPv4 ranges, `::1` and the exact name `localhost`.
+- **Fix:** Added IPv6 unique-local (fc00::/7), link-local (fe80::/10), IPv4-mapped addresses and trailing-dot handling, with tests.
+
 ## Decisions
 - Plain JavaScript (CommonJS), no TypeScript, to keep the code easy to explain.
 - Layering: route -> controller -> service -> model. Simple CRUD stays in the controller; check and incident logic lives in `services/`.

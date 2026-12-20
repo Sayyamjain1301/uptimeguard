@@ -137,7 +137,7 @@ Images live in `docs/screenshots/`.
 
 ## 9. Testing
 
-Backend: 85 tests (Jest, Supertest, in-memory MongoDB), about 94% statement coverage.
+Backend: 133 tests (Jest, Supertest, in-memory MongoDB), about 94% statement coverage.
 Frontend: 19 tests (Vitest, React Testing Library). Manual checklist: [docs/TESTING.md](docs/TESTING.md).
 The checker is tested with a mocked `axios` (UP, wrong status, timeout, network error), and the full flow was
 also run end to end against a real local HTTP target that switched between 200 and 500.
@@ -146,15 +146,19 @@ Bugs found and fixed during development are in [docs/DEV_LOG.md](docs/DEV_LOG.md
 
 ## 10. AI development experience
 
-> TODO (author): write this section yourself after using Code0. Be specific and honest. Suggested points:
-> which parts you used Code0 for, which suggestions you accepted, changed or rejected, and how you verified
-> the output (read every line, ran the tests, manual checks, edited code). Also state that parts of this
-> project were generated with Claude Code and then reviewed by you, if that is true.
+I used two AI tools. **Claude Code** generated the first version of the app (backend, frontend, tests, Docker, CI) from my project brief. **Code0** (VS Code extension) was used afterwards to explain, review and test the code. I treated every output as a suggestion to check, not an answer.
+
+How I verified AI output: I ran lint and all tests after each change, ran the full flow end to end against a local server that I switched between 200 and 500, and tested Code0's claims directly. One claim was wrong (decimal and hex IPs are already normalised by Node, so they were not a gap), and Code0 also missed a real gap (`http://localhost.`), which I found and fixed. Two of Code0's findings were low value or only documentation, and I said so in the log.
 
 ## 11. Code0 tasks
 
-> TODO (author): copy 3 to 5 real entries from [docs/CODE0_LOG.md](docs/CODE0_LOG.md) here:
-> Task, what you asked, how Code0 helped, what you independently verified, final outcome.
+Full details in [docs/CODE0_LOG.md](docs/CODE0_LOG.md).
+
+1. **Explain the check and incident logic.** Asked for a viva-style walkthrough. Used it to prepare answers.
+2. **Review SSRF protection.** Code0 listed possible gaps. I tested each one: decimal/hex IPs were already safe, IPv6 private ranges were a real gap. I fixed them and also fixed `localhost.`, then added tests.
+3. **Explain the scheduler.** Confirmed the overlap guard and the multi-instance limit.
+4. **Find scheduler bugs.** Code0 wrote two tests. One bug is unlikely in practice (the model always sets an interval), the other (a hung check keeps the lock) is a real weakness listed in Known Limitations.
+5. **Write URL safety tests.** Code0 wrote 37 tests. I read them, ran them and extended them. Total backend tests: 133.
 
 ## 12. Known limitations and future work
 
@@ -164,6 +168,7 @@ Bugs found and fixed during development are in [docs/DEV_LOG.md](docs/DEV_LOG.md
 - SSRF protection checks the hostname only, not the resolved IP, so DNS rebinding is not covered. Redirects are followed (max 5) without re-checking the target.
 - The dashboard loads uptime with one request per service (fine for small lists, an aggregate endpoint would scale better).
 - The dashboard refreshes by polling every 30 s instead of live updates.
+- A check that never settles would keep the scheduler's `isRunning` lock on (found with Code0, see `scheduler.test.js`); axios timeouts make this unlikely.
 - The scheduler runs inside the API process, so running several API instances would check each service several times.
 
 ## 13. Author
