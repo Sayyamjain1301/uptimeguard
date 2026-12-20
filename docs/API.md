@@ -174,6 +174,9 @@ reminders. `409` if it is already acknowledged or resolved. The incident then ha
 - `POST /api/services/bulk` also takes `action: "tag" | "untag"` with `tag`.
 - `GET /api/public/status/:slug/badge.svg` and `GET /api/public/status/:slug/incidents/:id`.
 
+## Adding many websites
+Both the web "Paste links" dialog and the browser extension call `POST /api/services/import` (see above) with `{ name, url, intervalMinutes }` per page. The extension authenticates with an API key (`X-API-Key`, full access) and reads `GET /api/services/export` to grey out pages that are already monitored.
+
 ## Activity log
 `GET /api/audit?page=1&limit=25` -> your own entries, newest first: `{ action, target, ip, createdAt }`.
 Actions: `twofactor.enabled|disabled`, `service.snoozed|unsnoozed`, `service.bulk_pause|bulk_resume|bulk_delete`, `service.imported`, `incident.postmortem`, `auth.login`, `service.created|updated|deleted`, `incident.acknowledged`, `maintenance.created|deleted`,

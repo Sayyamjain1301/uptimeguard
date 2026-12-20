@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>UptimeGuard</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <strong>UptimeGuard</strong>
+      <button id="toggleSettings" class="link" type="button">Settings</button>
+    </header>
+
+    <section id="settings" hidden>
+      <label for="serverUrl">Server address</label>
+      <input id="serverUrl" placeholder="http://localhost:5001" />
+      <label for="apiKey">API key</label>
+      <input id="apiKey" type="password" placeholder="ug_..." autocomplete="off" />
+      <p class="hint">Create a key in UptimeGuard under API keys (full access).</p>
+      <button id="saveSettings" type="button">Save</button>
+    </section>
+
+    <section id="main" hidden>
+      <p class="hint" id="summary"></p>
+      <div class="bar">
+        <label><input type="checkbox" id="selectAll" /> Select all</label>
+        <label>
+          Check every
+          <select id="interval">
+            <option value="1">1 min</option>
+            <option value="5" selected>5 min</option>
+            <option value="15">15 min</option>
+            <option value="60">1 hour</option>
+          </select>
+        </label>
+      </div>
+      <ul id="tabs"></ul>
+      <button id="monitor" type="button" disabled>Monitor selected</button>
+    </section>
+
+    <p id="message" role="status"></p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

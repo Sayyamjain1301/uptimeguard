@@ -1264,3 +1264,49 @@ label.btn:focus-within {
   width: auto;
   cursor: pointer;
 }
+
+/* ---------- Paste links dialog ---------- */
+.bulk-find-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.found-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.found-links li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.found-links li:last-child {
+  border-bottom: 0;
+}
+.found-links input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  accent-color: var(--primary);
+}
+.found-links label {
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  min-width: 0;
+}
+.found-name {
+  font-weight: 600;
+}
+.found-url {
+  word-break: break-all;
+}

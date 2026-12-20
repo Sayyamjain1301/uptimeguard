@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
+  ListPlus,
   Pause,
   Play,
   Plus,
@@ -24,6 +25,7 @@ import {
   importServices,
   runCheck,
 } from '../api/client';
+import BulkAddModal from '../components/BulkAddModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
@@ -75,6 +77,7 @@ function Dashboard() {
   const [cloneSource, setCloneSource] = useState(null);
   const [bulkDelete, setBulkDelete] = useState(false);
   const [importResult, setImportResult] = useState(null);
+  const [showBulkAdd, setShowBulkAdd] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -282,6 +285,9 @@ function Dashboard() {
               onChange={handleImportFile}
             />
           </label>
+          <button type="button" className="btn" onClick={() => setShowBulkAdd(true)}>
+            <ListPlus size={16} /> Paste links
+          </button>
           <button
             type="button"
             className="btn btn-primary"
@@ -428,6 +434,16 @@ function Dashboard() {
             onCancel={() => setShowForm(false)}
           />
         </Modal>
+      )}
+      {showBulkAdd && (
+        <BulkAddModal
+          onClose={() => setShowBulkAdd(false)}
+          onDone={async (result) => {
+            setShowBulkAdd(false);
+            setImportResult(result);
+            await load();
+          }}
+        />
       )}
       {cloneSource && (
         <Modal title="Duplicate service" onClose={() => setCloneSource(null)}>

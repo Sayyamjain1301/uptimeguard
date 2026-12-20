@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "UptimeGuard: monitor my open tabs",
+  "version": "1.0.0",
+  "description": "Lists the tabs open in this window and adds the ones you tick to your UptimeGuard monitors.",
+  "permissions": ["tabs", "storage"],
+  "host_permissions": ["http://localhost:5000/*", "http://localhost:5001/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": { "default_title": "Monitor my open tabs", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js" }
+}
