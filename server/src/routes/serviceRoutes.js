@@ -1,8 +1,10 @@
 const express = require('express');
 const controller = require('../controllers/serviceController');
+const checkController = require('../controllers/checkController');
 const validate = require('../middleware/validate');
 const { idParam } = require('./validators/commonValidators');
 const validators = require('./validators/serviceValidators');
+const checkValidators = require('./validators/checkValidators');
 
 const router = express.Router();
 
@@ -11,5 +13,20 @@ router.post('/', validators.createService, validate, controller.createService);
 router.get('/:id', idParam, validate, controller.getService);
 router.put('/:id', idParam, validators.updateService, validate, controller.updateService);
 router.delete('/:id', idParam, validate, controller.deleteService);
+router.post('/:id/check', idParam, validate, checkController.runCheck);
+router.get(
+  '/:id/checks',
+  idParam,
+  checkValidators.listChecksQuery,
+  validate,
+  checkController.listChecks
+);
+router.get(
+  '/:id/uptime',
+  idParam,
+  checkValidators.uptimeQuery,
+  validate,
+  checkController.getUptime
+);
 
 module.exports = router;

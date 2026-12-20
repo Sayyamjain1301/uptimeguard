@@ -1,0 +1,13 @@
+const express = require('express');
+const controller = require('../controllers/incidentController');
+const validate = require('../middleware/validate');
+const { idParam } = require('./validators/commonValidators');
+const validators = require('./validators/incidentValidators');
+
+const router = express.Router();
+
+router.get('/', validators.listIncidentsQuery, validate, controller.listIncidents);
+router.get('/:id', idParam, validate, controller.getIncident);
+router.post('/:id/notes', idParam, validators.noteBody, validate, controller.addNote);
+
+module.exports = router;

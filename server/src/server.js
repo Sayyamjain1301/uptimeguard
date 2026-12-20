@@ -1,6 +1,7 @@
 require('dotenv').config();
 const app = require('./app');
 const { connectDB, disconnectDB } = require('./config/db');
+const { startScheduler } = require('./jobs/scheduler');
 const logger = require('./utils/logger');
 
 const PORT = process.env.PORT || 5000;
@@ -9,9 +10,12 @@ const start = async () => {
   await connectDB();
   const server = app.listen(PORT, () => logger.info(`Server listening on port ${PORT}`));
 
+  const task = process.env.SCHEDULER_ENABLED === 'false' ? null : startScheduler();
+
   // Graceful shutdown: stop accepting requests, then close the DB.
   const shutdown = (signal) => {
     logger.info(`${signal} received, shutting down`);
+    if (task) task.stop();
     server.close(async () => {
       await disconnectDB();
       process.exit(0);
